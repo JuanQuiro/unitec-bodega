@@ -13,8 +13,23 @@ export function getPlanStatus(
   now = new Date(),
 ): PlanStatus {
   if (sub && sub.status === 'active') {
-    if (!sub.valid_until || new Date(sub.valid_until) > now) {
-      return { plan: sub.plan, active: true, trial: sub.plan === 'trial', daysLeft: 0, expired: false };
+    const until = sub.valid_until ? new Date(sub.valid_until) : null;
+    if (!until || until > now) {
+      const daysLeft = until
+        ? Math.max(
+            0,
+            Math.ceil(
+              (until.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+            )
+          )
+        : 0;
+      return {
+        plan: sub.plan,
+        active: true,
+        trial: sub.plan === 'trial',
+        daysLeft,
+        expired: false,
+      };
     }
   }
   const trialEnd = new Date(new Date(store.created_at).getTime() + 14 * 24 * 60 * 60 * 1000);
