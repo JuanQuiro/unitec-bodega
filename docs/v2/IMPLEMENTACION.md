@@ -174,6 +174,12 @@ Resultados de este corte:
   y reversos con motivo.
 - **Corrección de trial:** un trial activo ahora muestra los días restantes
   reales y no aparece como vencido.
+- **Corrección de hidratación:** las fechas y horas se formatean con
+  `timeZone: 'America/Caracas'` (`utils/format.ts`). Vercel renderiza en UTC y
+  el navegador del cliente en su zona local; sin esto, el HTML del servidor no
+  coincidía con el cliente y React podía fallar la hidratación del panel
+  (botones sin eventos). Aplica a `formatDate`, `formatDateShort`, al chat y al
+  seguimiento.
 
 ## Lo que queda para una siguiente fase
 

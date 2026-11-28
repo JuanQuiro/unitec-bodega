@@ -125,7 +125,7 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
               </div>
               <p className="mt-1 text-xs text-gray-500">
                 {store.tasa_updated_at
-                  ? `Actualizada: ${new Date(store.tasa_updated_at).toLocaleString('es-VE')}`
+                  ? `Actualizada: ${new Date(store.tasa_updated_at).toLocaleString('es-VE', { timeZone: 'America/Caracas' })}`
                   : 'Nunca actualizada automáticamente'}
                 {tasaFuente ? ` · Fuente: ${tasaFuente}` : ''}
               </p>

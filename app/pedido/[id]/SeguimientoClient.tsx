@@ -24,7 +24,7 @@ import type {
   OrderStatus,
   SeguimientoData,
 } from '@/types/bodega';
-import { formatDate, formatPrice } from '@/utils/format';
+import { formatDate, formatPrice, STORE_TIME_ZONE } from '@/utils/format';
 import { metodoLabel, normalizeVePhone } from '@/utils/whatsapp';
 import { createClient } from '@/utils/supabase/client';
 import { cn } from '@/utils/cn';
@@ -78,6 +78,7 @@ function timeOf(value: string) {
   return new Date(value).toLocaleTimeString('es-VE', {
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: STORE_TIME_ZONE,
   });
 }
 

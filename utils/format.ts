@@ -1,3 +1,11 @@
+/**
+ * Zona horaria fija de la tienda. El servidor de Vercel corre en UTC y el
+ * navegador del cliente en su zona local; sin esto, la fecha renderizada en
+ * el HTML del servidor no coincide con la del cliente y React falla la
+ * hidratación (los botones quedan sin eventos).
+ */
+export const STORE_TIME_ZONE = 'America/Caracas';
+
 export function formatPrice(price: number): string {
   return `Bs. ${price.toFixed(2)}`;
 }
@@ -10,6 +18,7 @@ export function formatDate(dateString: string): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: STORE_TIME_ZONE,
   });
 }
 
@@ -19,6 +28,7 @@ export function formatDateShort(dateString: string): string {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
+    timeZone: STORE_TIME_ZONE,
   });
 }
 

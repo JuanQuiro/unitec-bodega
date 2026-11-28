@@ -256,6 +256,7 @@ const verification = [
   'Foto de entrega subida al bucket privado y visible solo en el panel.',
   'Vistas de dueño, empleado y repartidor con permisos correctos.',
   'Reversos probados: stock, repartidor, motivo y evento.',
+  'Hidratación del panel sin errores con el servidor en UTC (fechas en America/Caracas).',
 ];
 
 const demoAccounts = [
@@ -566,6 +567,19 @@ export default function DocsPage() {
                   <li>• Si vuelve antes de en camino, desasigna al repartidor.</li>
                 </ul>
               </div>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Screenshot
+                src="/docs/v2/modal-confirmacion.jpg"
+                alt="Modal de confirmación de cambio de estado con impacto en stock"
+                caption="Cada avance muestra el estado actual → nuevo, el impacto en stock y una nota opcional para el historial."
+              />
+              <Screenshot
+                src="/docs/v2/modal-reverso.jpg"
+                alt="Modal de reverso de estado con motivo obligatorio"
+                caption="El reverso exige motivo, muestra los estados anteriores permitidos y el impacto en stock o repartidor."
+              />
             </div>
           </div>
         </section>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageCircle, Send } from 'lucide-react';
 import type { ChatMessage } from '@/types/bodega';
 import { createClient } from '@/utils/supabase/client';
+import { STORE_TIME_ZONE } from '@/utils/format';
 import { cn } from '@/utils/cn';
 
 interface OrderChatProps {
@@ -19,6 +20,7 @@ function timeOf(value: string) {
   return new Date(value).toLocaleTimeString('es-VE', {
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: STORE_TIME_ZONE,
   });
 }
 
