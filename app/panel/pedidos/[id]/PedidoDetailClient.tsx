@@ -23,8 +23,16 @@ import {
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button/Button';
 import { Input } from '@/components/ui/Input/Input';
+import {
+  StatusChangeModal,
+  ReverseStatusModal,
+} from '@/components/panel/StatusChangeModal';
 import { createClient } from '@/utils/supabase/client';
 import { cn } from '@/utils/cn';
+import {
+  reverseOptionsFor,
+  STATUS_LABELS,
+} from '@/utils/orderStatus';
 import {
   metodoLabel,
   buildStatusWhatsAppUrl,
@@ -52,6 +60,7 @@ import {
   Send,
   Edit2,
   Link2,
+  Undo2,
 } from 'lucide-react';
 
 interface PedidoDetailClientProps {
@@ -125,6 +134,22 @@ export default function PedidoDetailClient({
   const [statusError, setStatusError] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
 
+  // Cambio de estado con confirmación y reversos
+  const [statusModal, setStatusModal] = useState<{
+    from: OrderStatus;
+    to: OrderStatus;
+  } | null>(null);
+  const [statusModalLoading, setStatusModalLoading] = useState(false);
+  const [statusModalError, setStatusModalError] = useState<string | null>(null);
+  const [statusModalSuccess, setStatusModalSuccess] = useState(false);
+  const [statusModalResult, setStatusModalResult] = useState<Order | null>(null);
+  const [reverseOrder, setReverseOrder] = useState<Order | null>(null);
+  const [reverseLoading, setReverseLoading] = useState(false);
+  const [reverseError, setReverseError] = useState<string | null>(null);
+  const [reverseSuccess, setReverseSuccess] = useState(false);
+  const [reverseResult, setReverseResult] = useState<Order | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+
   const isRetiro = order.tipo === 'retiro';
   const orderNum = order.numero ? `#${order.numero}` : `#${order.id.slice(0, 6)}`;
 
@@ -160,7 +185,30 @@ export default function PedidoDetailClient({
   };
 
   // Transición de estado
-  const updateStatus = async (
+  const buildOrderWaUrl = (o: Order, status: OrderStatus) =>
+    buildStatusWhatsAppUrl({
+      phone: o.cliente_telefono,
+      clienteNombre: o.cliente_nombre,
+      orderNumber: o.numero || o.id.slice(0, 5),
+      status,
+      storeName,
+      tipo: o.tipo || 'delivery',
+      repartidorNombre: o.repartidor_nombre,
+      repartidorTelefono: o.repartidor_telefono,
+      motivo: o.motivo_cancelacion,
+    });
+
+  const reloadEvents = async (orderId: string) => {
+    const supabase = createClient();
+    const { data } = await supabase
+      .from('order_events')
+      .select('*')
+      .eq('order_id', orderId)
+      .order('created_at', { ascending: true });
+    if (data) setEvents(data as OrderEvent[]);
+  };
+
+  const performUpdateStatus = async (
     newStatus: OrderStatus,
     extraUpdates?: {
       motivo?: string;
@@ -168,9 +216,7 @@ export default function PedidoDetailClient({
       repartidor_telefono?: string;
       repartidor_user_id?: string | null;
     }
-  ) => {
-    setIsUpdatingStatus(true);
-    setStatusError(null);
+  ): Promise<{ data: Order | null; error: string | null }> => {
     const supabase = createClient();
 
     // La RPC valida rol, transición y modalidad; mueve stock, asigna
@@ -191,27 +237,35 @@ export default function PedidoDetailClient({
             p_repartidor_telefono: extraUpdates?.repartidor_telefono ?? null,
           });
 
-    if (error) {
-      setStatusError(error.message);
-      setIsUpdatingStatus(false);
-      return;
-    }
+    if (error) return { data: null, error: error.message };
 
     const updated = data as Order;
     setOrder(updated);
+    await reloadEvents(updated.id);
+    return { data: updated, error: null };
+  };
 
-    // Recargar el historial para mostrar el evento que insertó la RPC.
-    const { data: refreshedEvents } = await supabase
-      .from('order_events')
-      .select('*')
-      .eq('order_id', updated.id)
-      .order('created_at', { ascending: true });
-
-    if (refreshedEvents) {
-      setEvents(refreshedEvents as OrderEvent[]);
+  const updateStatus = async (
+    newStatus: OrderStatus,
+    extraUpdates?: {
+      motivo?: string;
+      repartidor_nombre?: string;
+      repartidor_telefono?: string;
+      repartidor_user_id?: string | null;
     }
-
+  ) => {
+    setIsUpdatingStatus(true);
+    setStatusError(null);
+    const result = await performUpdateStatus(newStatus, extraUpdates);
+    if (result.error) {
+      setStatusError(result.error);
+    } else if (result.data) {
+      setFlash(
+        `Pedido ${orderNum} actualizado a ${STATUS_LABELS[result.data.estado]}.`
+      );
+    }
     setIsUpdatingStatus(false);
+    return result;
   };
 
   const assignDriver = async () => {
@@ -234,18 +288,93 @@ export default function PedidoDetailClient({
 
     const updated = data as Order;
     setOrder(updated);
+    await reloadEvents(updated.id);
+    setFlash(`Repartidor actualizado para el pedido ${orderNum}.`);
+    setIsUpdatingStatus(false);
+  };
 
-    const { data: refreshedEvents } = await supabase
-      .from('order_events')
-      .select('*')
-      .eq('order_id', updated.id)
-      .order('created_at', { ascending: true });
+  const openStatusModal = (to: OrderStatus) => {
+    setStatusModal({ from: order.estado, to });
+    setStatusModalLoading(false);
+    setStatusModalError(null);
+    setStatusModalSuccess(false);
+    setStatusModalResult(null);
+  };
 
-    if (refreshedEvents) {
-      setEvents(refreshedEvents as OrderEvent[]);
+  const closeStatusModal = () => {
+    setStatusModal(null);
+    setStatusModalLoading(false);
+    setStatusModalError(null);
+    setStatusModalSuccess(false);
+    setStatusModalResult(null);
+  };
+
+  const handleConfirmStatus = async (motivo: string) => {
+    if (!statusModal) return;
+    setStatusModalLoading(true);
+    setStatusModalError(null);
+    const result = await performUpdateStatus(statusModal.to, {
+      motivo: motivo || undefined,
+    });
+
+    if (result.error) {
+      setStatusModalError(result.error);
+      setStatusModalLoading(false);
+      return;
     }
 
-    setIsUpdatingStatus(false);
+    setStatusModalResult(result.data);
+    setStatusModalSuccess(true);
+    setStatusModalLoading(false);
+    setFlash(
+      `Pedido ${orderNum} actualizado a ${STATUS_LABELS[statusModal.to]}.`
+    );
+  };
+
+  const openReverseModal = () => {
+    setReverseOrder(order);
+    setReverseLoading(false);
+    setReverseError(null);
+    setReverseSuccess(false);
+    setReverseResult(null);
+  };
+
+  const closeReverseModal = () => {
+    setReverseOrder(null);
+    setReverseLoading(false);
+    setReverseError(null);
+    setReverseSuccess(false);
+    setReverseResult(null);
+  };
+
+  const handleConfirmReverse = async (
+    target: OrderStatus,
+    motivo: string
+  ) => {
+    if (!reverseOrder) return;
+    setReverseLoading(true);
+    setReverseError(null);
+    const supabase = createClient();
+
+    const { data, error } = await supabase.rpc('revertir_estado_pedido', {
+      p_order_id: reverseOrder.id,
+      p_prev: target,
+      p_motivo: motivo,
+    });
+
+    if (error) {
+      setReverseError(error.message);
+      setReverseLoading(false);
+      return;
+    }
+
+    const updated = data as Order;
+    setOrder(updated);
+    await reloadEvents(updated.id);
+    setReverseResult(updated);
+    setReverseSuccess(true);
+    setReverseLoading(false);
+    setFlash(`Pedido ${orderNum} revertido a ${STATUS_LABELS[target]}.`);
   };
 
   // Siguiente acción
@@ -407,6 +536,22 @@ export default function PedidoDetailClient({
         </div>
       </div>
 
+      {flash && (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 shadow-2xs print:hidden">
+          <div className="flex items-start gap-2">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <span>{flash}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFlash(null)}
+            className="shrink-0 text-xs font-semibold underline"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
+
       {/* Cabecera Principal del Pedido */}
       <div className="rounded-xl border bg-white p-6 shadow-xs print:border-none print:shadow-none print:p-0">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -548,7 +693,7 @@ export default function PedidoDetailClient({
                       if (nextAction.requiresDriverModal) {
                         setShowDriverModal(true);
                       } else {
-                        updateStatus(nextAction.nextStatus);
+                        openStatusModal(nextAction.nextStatus);
                       }
                     }}
                     className={cn(
@@ -572,6 +717,21 @@ export default function PedidoDetailClient({
                     {order.repartidor_nombre
                       ? 'Cambiar Repartidor'
                       : 'Asignar Repartidor'}
+                  </Button>
+                )}
+
+                {reverseOptionsFor(order).length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isUpdatingStatus}
+                    onClick={openReverseModal}
+                    className="inline-flex items-center gap-1.5 text-stone-700"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" />
+                    {order.estado === 'cancelado'
+                      ? 'Reactivar pedido'
+                      : 'Revertir estado'}
                   </Button>
                 )}
               </div>
@@ -1143,6 +1303,50 @@ export default function PedidoDetailClient({
             </div>
           </div>
         </div>
+      )}
+
+      {statusModal && (
+        <StatusChangeModal
+          key={`${order.id}-${statusModal.from}-${statusModal.to}`}
+          open
+          order={order}
+          from={statusModal.from}
+          to={statusModal.to}
+          loading={statusModalLoading}
+          error={statusModalError}
+          success={statusModalSuccess}
+          result={statusModalResult}
+          waUrl={
+            statusModalSuccess
+              ? buildOrderWaUrl(
+                  statusModalResult ?? order,
+                  statusModalResult?.estado ?? statusModal.to
+                )
+              : null
+          }
+          onClose={closeStatusModal}
+          onConfirm={handleConfirmStatus}
+        />
+      )}
+
+      {reverseOrder && (
+        <ReverseStatusModal
+          key={`${reverseOrder.id}-${reverseOrder.estado}`}
+          open
+          order={reverseOrder}
+          options={reverseOptionsFor(reverseOrder)}
+          loading={reverseLoading}
+          error={reverseError}
+          success={reverseSuccess}
+          result={reverseResult}
+          waUrl={
+            reverseSuccess && reverseResult
+              ? buildOrderWaUrl(reverseResult, reverseResult.estado)
+              : null
+          }
+          onClose={closeReverseModal}
+          onConfirm={handleConfirmReverse}
+        />
       )}
     </div>
   );

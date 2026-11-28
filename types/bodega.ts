@@ -164,6 +164,14 @@ export interface Database {
         };
         Returns: Order;
       };
+      revertir_estado_pedido: {
+        Args: {
+          p_order_id: string;
+          p_prev: string;
+          p_motivo: string;
+        };
+        Returns: Order;
+      };
       despachar_pedido: {
         Args: {
           p_order_id: string;

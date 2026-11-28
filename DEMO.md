@@ -24,9 +24,11 @@ Todas las cuentas usan la misma contraseña para facilitar la presentación:
 ### 2.1 Producción (para la profesora)
 
 - **Aplicación:** <https://unitec-bodega.vercel.app>
+- **Documentación completa:** <https://unitec-bodega.vercel.app/docs>
 - **Catálogo:** <https://unitec-bodega.vercel.app/s/bodega-demo>
 - **Panel:** <https://unitec-bodega.vercel.app/login>
 - **Seguimiento del pedido #4 (en camino):** <https://unitec-bodega.vercel.app/pedido/7bcaf0ea-e634-4350-9865-b887e822a583?token=44444444-4444-4444-4444-444444444444>
+- **Seguimiento del pedido #7 (pendiente, con chat):** <https://unitec-bodega.vercel.app/pedido/9c3a72ba-e9d5-4f91-b0d0-babbeddd03e7?token=ad554797-a224-4c8f-8bfc-f5ca23911a19>
 - **Pedido #6:** entrega en el pool, sin repartidor asignado, para probar **Tomar entrega** con la cuenta de repartidor.
 - **Pedido #7:** pedido pendiente creado desde el checkout, con un mensaje del cliente en el chat.
 
@@ -81,6 +83,9 @@ Todas las cuentas usan la misma contraseña para facilitar la presentación:
    * **Despacho y Repartidores:** Haz clic en el botón de estado para despachar y selecciona al repartidor asignado de la lista del equipo.
    * **Notificaciones por WhatsApp:** Muestra cómo el botón de WhatsApp pre-redacta un mensaje personalizado con el estado actual y datos del chofer.
 4. **Pedidos extra para la demo:** el **#6** está en camino sin repartidor (pool) y el **#7** es un pedido pendiente creado desde el checkout con un mensaje del cliente en el chat.
+5. **Cambios de estado importantes:** al pulsar **Aceptar y Confirmar**, **Empezar a Preparar** o **Confirmar Entrega**, se abre un modal con el estado actual → nuevo, el impacto en stock y una nota opcional. Al confirmar, el éxito permite **Notificar al cliente por WhatsApp**.
+6. **Revertir un estado:** en el detalle o en la lista, pulsa **Revertir estado**. Elige el estado anterior, escribe el motivo (obligatorio) y confirma. El modal muestra si se devuelve stock o si el repartidor queda desasignado; el evento queda en el historial.
+7. **Reactivar un pedido cancelado:** en un pedido cancelado aparece **Reactivar pedido**; vuelve a `pendiente` y se limpia el motivo de cancelación.
 
 ---
 
@@ -91,7 +96,7 @@ Todas las cuentas usan la misma contraseña para facilitar la presentación:
    * Solo ve las **Entregas en camino** asignadas a él o en el pool disponible: el **#4** aparece asignado y el **#6** como **Disponible** con el botón **Tomar entrega**.
    * Acceso rápido a llamada telefónica o chat de WhatsApp directo con el cliente.
    * **Foto de entrega:** Botón para tomar foto con la cámara como comprobante de entrega en puerta.
-   * Botón **Confirmar entrega**: al tocarlo, el pedido pasa a entregado y se actualiza el seguimiento del cliente.
+   * Botón **Confirmar entrega**: abre un modal de confirmación; al aceptar, el pedido pasa a entregado y se actualiza el seguimiento del cliente. La bodega puede revertirlo con motivo si fue un error.
 
 ---
 

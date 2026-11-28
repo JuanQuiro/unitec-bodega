@@ -39,6 +39,15 @@ este archivo describe lo que quedó implementado y cómo desplegarlo.
   - `registrar_foto_pedido(...)`: valida tipo y ruta antes de registrar.
   - `pedido_seguimiento(order_id, token)`: devuelve pedido, tienda, timeline y
     chat en un solo `jsonb`, sin `chat_token`, `store_id` ni teléfonos internos.
+- `supabase/migrations/014_reversos_estado.sql`
+  - `revertir_estado_pedido(order_id, estado_anterior, motivo)`: solo dueño o
+    empleado; motivo obligatorio.
+  - Valida la matriz de reversos por estado y modalidad (delivery/retiro).
+  - Devuelve stock al salir de un estado comprometido, lo descuenta si se
+    reactiva directamente a uno comprometido y desasigna al repartidor cuando
+    el pedido vuelve antes de `en_camino`.
+  - Registra un evento `estado` con `desde`, `hasta`, `motivo` y
+    `detalle.reverso = true`.
 
 ### Checkout y seguimiento público
 
@@ -60,6 +69,16 @@ este archivo describe lo que quedó implementado y cómo desplegarlo.
   actualizan `orders`, ni mueven stock, ni insertan eventos desde el navegador.
 - Modal de despacho con selector de repartidor del equipo. Si el pedido ya está
   `en_camino`, el mismo modal reasigna sin cambiar el estado.
+- `components/panel/StatusChangeModal.tsx`: modal de confirmación para cada
+  cambio de estado. Muestra el impacto en stock, permite una nota para el
+  historial y, al terminar, ofrece notificar al cliente por WhatsApp.
+- Botón **Revertir estado** (o **Reactivar pedido** si está cancelado) en la
+  lista y en el detalle. El modal de reverso exige motivo, muestra los estados
+  permitidos y el impacto en stock/repartidor.
+- `utils/orderStatus.ts`: matriz compartida de estados comprometidos, reversos
+  permitidos y textos de impacto. El servidor valida la misma matriz.
+- `app/panel/RepartidorView.tsx`: el repartidor confirma la entrega en un modal
+  antes de que el pedido pase a `entregado`.
 - Badge de mensajes sin leer por pedido y contador global en sidebar/nav móvil.
 - `app/panel/RepartidorView.tsx`: el repartidor ve el pool y sus entregas,
   puede **Tomar entrega**, **Marcar entregado** y adjuntar foto de entrega.
@@ -85,11 +104,11 @@ este archivo describe lo que quedó implementado y cómo desplegarlo.
 
 ### Pruebas
 
-- `supabase/tests/v2_rpc.sh` ejecuta 84 verificaciones sobre PostgreSQL local:
+- `supabase/tests/v2_rpc.sh` ejecuta 103 verificaciones sobre PostgreSQL local:
   total autoritativo, stock, transiciones, roles, DML directo, invitaciones,
   zona obligatoria, anti-abuso, despacho con y sin usuario, reasignación,
   pool, entrega por repartidor, chat, rate limit, fotos, storage, seguimiento
-  público y RLS.
+  público, RLS y reversos (stock, repartidor, motivo e invalidaciones).
 - `supabase/tests/README.md` explica cómo correrlas.
 
 ## Orden de despliegue
@@ -130,17 +149,18 @@ Resultados de este corte:
 
 - TypeScript: sin errores.
 - ESLint: sin warnings ni errores.
-- Build de Next.js: correcto (incluye `/pedido/[id]`).
-- Pruebas SQL: 84/84.
+- Build de Next.js: correcto (incluye `/pedido/[id]` y `/docs`).
+- Pruebas SQL: 103/103.
 
 ## Estado del despliegue (27/11/2026)
 
 - **Producción:** <https://unitec-bodega.vercel.app> (Vercel, rama `main`).
 - **Backend:** Supabase autoalojado en el VPS. El remoto estaba en la migración
-  `006`; se aplicaron `007`, `008`, `009`, `010`, `011`, `012` y `013` en ese
-  orden. PostgREST recargó el esquema después de las RPC nuevas.
+  `006`; se aplicaron `007`, `008`, `009`, `010`, `011`, `012`, `013` y `014` en
+  ese orden. PostgREST recargó el esquema después de las RPC nuevas.
 - **Respaldo previo:** `/root/backups/unitec-bodega-pre-v2-20261127-223358.dump`
   (2.6 MB, verificado con `pg_restore -l`).
+- **Documentación pública:** <https://unitec-bodega.vercel.app/docs>.
 - **Cuentas demo:** `demo@mibodega.app` (dueño), `empleado@mibodega.app` y
   `repartidor@mibodega.app`, todas con `demo123456` y email confirmado.
 - **Datos de demo:** los 6 pedidos del seed más el pedido `#7` creado desde el
@@ -149,8 +169,9 @@ Resultados de este corte:
   una foto de entrega de ejemplo en el bucket privado.
 - **Verificación E2E manual:** seguimiento público con token (y 404 con token
   inválido), checkout → WhatsApp con enlace de seguimiento, chat cliente →
-  badge de no leídos → marcado como leído, foto de entrega en Storage privado y
-  vistas de dueño, empleado y repartidor.
+  badge de no leídos → marcado como leído, foto de entrega en Storage privado,
+  vistas de dueño, empleado y repartidor, modal de confirmación en cada cambio
+  y reversos con motivo.
 - **Corrección de trial:** un trial activo ahora muestra los días restantes
   reales y no aparece como vencido.
 

@@ -121,6 +121,9 @@ export function buildStatusWhatsAppUrl({
   let message = '';
 
   switch (status) {
+    case 'pendiente':
+      message = `Hola ${firstName}. Tu pedido ${numText} en *${storeName}* volvió al estado pendiente para revisión. Te avisaremos apenas lo confirmemos.`;
+      break;
     case 'confirmado':
       message = `¡Hola ${firstName}! 👋 Te confirmamos que tu pedido ${numText} en *${storeName}* ha sido aceptado con éxito. En breve comenzaremos a prepararlo.`;
       break;

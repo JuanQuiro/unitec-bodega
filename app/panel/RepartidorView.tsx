@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Phone,
   Store,
+  XCircle,
 } from 'lucide-react';
 import DeliveryPhotoButton from './DeliveryPhotoButton';
 
@@ -33,6 +34,8 @@ export default function RepartidorView({
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deliverTarget, setDeliverTarget] = useState<Order | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
 
   const deliveries = orders
     .filter(
@@ -66,10 +69,13 @@ export default function RepartidorView({
     }
 
     setBusyId(null);
+    setFlash('Entrega tomada. Ahora aparece asignada a tu usuario.');
     router.refresh();
   };
 
-  const deliver = async (orderId: string) => {
+  const confirmDeliver = async () => {
+    if (!deliverTarget) return;
+    const orderId = deliverTarget.id;
     setBusyId(orderId);
     setError(null);
     const supabase = createClient();
@@ -88,6 +94,12 @@ export default function RepartidorView({
     }
 
     setBusyId(null);
+    setFlash(
+      `Pedido ${
+        deliverTarget.numero ? `#${deliverTarget.numero}` : ''
+      } entregado. El seguimiento del cliente ya quedó actualizado.`
+    );
+    setDeliverTarget(null);
     router.refresh();
   };
 
@@ -102,6 +114,22 @@ export default function RepartidorView({
           asignadas.
         </p>
       </div>
+
+      {flash && (
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+          <div className="flex items-start gap-2">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <span>{flash}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFlash(null)}
+            className="text-xs font-semibold underline"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
@@ -217,7 +245,7 @@ export default function RepartidorView({
                     <>
                       <button
                         type="button"
-                        onClick={() => void deliver(order.id)}
+                        onClick={() => setDeliverTarget(order)}
                         disabled={busy}
                         className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:bg-emerald-300"
                       >
@@ -268,6 +296,90 @@ export default function RepartidorView({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {deliverTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar entrega"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95">
+            <div className="flex items-start justify-between border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-700" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900">
+                    Confirmar entrega
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Pedido{' '}
+                    {deliverTarget.numero
+                      ? `#${deliverTarget.numero}`
+                      : `#${deliverTarget.id.slice(0, 5)}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeliverTarget(null)}
+                className="rounded-full p-1 text-gray-400 hover:bg-gray-100"
+                aria-label="Cerrar"
+              >
+                <XCircle className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
+              <p className="font-bold text-gray-900">
+                {deliverTarget.cliente_nombre}
+              </p>
+              <p className="flex items-start gap-2 text-xs text-gray-700">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gray-500" />
+                {deliverTarget.cliente_direccion}
+              </p>
+              <p className="text-right text-sm font-bold text-gray-900">
+                Total: {formatPrice(deliverTarget.total)}
+              </p>
+            </div>
+
+            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+              Al confirmar, el pedido pasa a <strong>Entregado</strong>, el
+              cliente lo ve en su seguimiento y queda registrado en el
+              historial. Si fue un error, la bodega puede revertirlo.
+            </p>
+
+            {error && (
+              <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                {error}
+              </p>
+            )}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeliverTarget(null)}
+                className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                Volver
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDeliver()}
+                disabled={busyId === deliverTarget.id}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800 disabled:bg-emerald-300"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {busyId === deliverTarget.id
+                  ? 'Confirmando…'
+                  : 'Sí, entregado'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -2,8 +2,8 @@
 
 `v2_rpc.sh` es una prueba de regresión de las RPC y de las políticas RLS de la
 v2.0. Recrea una base PostgreSQL local, aplica `setup_local.sql` (stubs de
-`auth`, `storage` y roles de Supabase), ejecuta las migraciones 001–013 y corre
-84 verificaciones.
+`auth`, `storage` y roles de Supabase), ejecuta las migraciones 001–014 y corre
+103 verificaciones.
 
 ## Requisitos
 
@@ -39,6 +39,8 @@ base con datos reales.
 - Fotos: registro validado, RLS por pedido y storage privado.
 - Seguimiento público por token sin datos internos.
 - RLS: dueño ajeno, empleado y visibilidad del repartidor.
+- Reversos: stock devuelto, repartidor desasignado, motivo obligatorio,
+  invalidaciones y bloqueo del repartidor.
 
 `setup_local.sql` es solo para PostgreSQL puro: Supabase ya provee los esquemas
 `auth` y `storage`, los roles `anon`/`authenticated` y las funciones

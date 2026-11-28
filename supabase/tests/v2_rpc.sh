@@ -680,6 +680,131 @@ set request.jwt.claim.sub = '$DELIVERY';
 set request.jwt.claim.role = 'authenticated';
 select count(*) from public.orders where id='$ORDER1_ID';")" "0"
 
+echo "== 20. Reversos de estado =="
+STOCK0=$(sql "select stock from public.products where id='$HARINA'")
+ORDER9=$(sql "
+set role anon;
+set request.jwt.claim.sub = '';
+select id from public.crear_pedido(
+  '$STORE_A', 'Cliente Reverso', '04128888009', 'Calle 20, casa 21',
+  '$ZONE', 'delivery', 'efectivo', null,
+  '[{\"product_id\":\"$HARINA\",\"cantidad\":1}]'::jsonb
+);")
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.cambiar_estado_pedido('$ORDER9', 'confirmado', null, null, null);" >/dev/null
+check_eq "confirmar descuenta stock" "$(sql "select stock from public.products where id='$HARINA'")" "$((STOCK0 - 1))"
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'pendiente', 'Corrección de prueba');" >/dev/null
+check_eq "reverso a pendiente devuelve stock" "$(sql "select stock from public.products where id='$HARINA'")" "$STOCK0"
+check_eq "estado tras reverso a pendiente" "$(sql "select estado from public.orders where id='$ORDER9'")" "pendiente"
+check_eq "evento de reverso con motivo" "$(sql "
+select desde || '>' || hasta || '|' || motivo || '|' || (detalle->>'reverso')
+  from public.order_events
+ where order_id='$ORDER9'
+ order by created_at desc, id desc
+ limit 1;")" "confirmado>pendiente|Corrección de prueba|true"
+
+for NEXT in confirmado preparando; do
+  sql "
+  set role authenticated;
+  set request.jwt.claim.sub = '$EMPLOYEE';
+  set request.jwt.claim.role = 'authenticated';
+  select public.cambiar_estado_pedido('$ORDER9', '$NEXT', null, null, null);" >/dev/null
+done
+STOCK1=$((STOCK0 - 1))
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'confirmado', 'Error de preparación');" >/dev/null
+check_eq "reverso preparando→confirmado no mueve stock" "$(sql "select stock from public.products where id='$HARINA'")" "$STOCK1"
+check_eq "estado tras reverso a confirmado" "$(sql "select estado from public.orders where id='$ORDER9'")" "confirmado"
+
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.cambiar_estado_pedido('$ORDER9', 'preparando', null, null, null);" >/dev/null
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.despachar_pedido('$ORDER9', '$DELIVERY', null, null);" >/dev/null
+check_eq "pedido en camino con repartidor" "$(sql "select estado || '|' || coalesce(repartidor_user_id::text,'null') from public.orders where id='$ORDER9'")" "en_camino|$DELIVERY"
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'preparando', 'El repartidor no salió');" >/dev/null
+check_eq "reverso en_camino→preparando limpia repartidor" "$(sql "select coalesce(repartidor_user_id::text,'null') from public.orders where id='$ORDER9'")" "null"
+check_eq "reverso en_camino→preparando no mueve stock" "$(sql "select stock from public.products where id='$HARINA'")" "$STOCK1"
+
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.despachar_pedido('$ORDER9', '$DELIVERY', null, null);" >/dev/null
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$DELIVERY';
+set request.jwt.claim.role = 'authenticated';
+select public.cambiar_estado_pedido('$ORDER9', 'entregado', null, null, null);" >/dev/null
+check_eq "repartidor entrega el pedido" "$(sql "select estado from public.orders where id='$ORDER9'")" "entregado"
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'en_camino', 'Entrega marcada por error');" >/dev/null
+check_eq "reverso entregado→en_camino conserva repartidor" "$(sql "select coalesce(repartidor_user_id::text,'null') from public.orders where id='$ORDER9'")" "$DELIVERY"
+check_eq "reverso entregado→en_camino no mueve stock" "$(sql "select stock from public.products where id='$HARINA'")" "$STOCK1"
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'pendiente', 'Devolución total de prueba');" >/dev/null
+check_eq "reverso a pendiente desde entregado devuelve stock" "$(sql "select stock from public.products where id='$HARINA'")" "$STOCK0"
+check_eq "reverso a pendiente limpia repartidor" "$(sql "select coalesce(repartidor_user_id::text,'null') from public.orders where id='$ORDER9'")" "null"
+
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.cambiar_estado_pedido('$ORDER9', 'cancelado', 'Cliente desistió', null, null);" >/dev/null
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'pendiente', 'Cliente retomó el pedido');" >/dev/null
+check_eq "reactivar cancelado deja pendiente" "$(sql "select estado from public.orders where id='$ORDER9'")" "pendiente"
+check_eq "reactivar cancelado limpia motivo" "$(sql "select coalesce(motivo_cancelacion,'null') from public.orders where id='$ORDER9'")" "null"
+
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.cambiar_estado_pedido('$ORDER9', 'confirmado', null, null, null);" >/dev/null
+check_fail "repartidor no revierte estados" "
+set role authenticated;
+set request.jwt.claim.sub = '$DELIVERY';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'pendiente', 'Intento de repartidor');"
+check_fail "reverso inválido confirmado→entregado" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'entregado', 'Reverso inválido de prueba');"
+check_fail "reverso exige motivo" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.revertir_estado_pedido('$ORDER9', 'pendiente', '');"
+
 echo
 echo "RESULT: $PASS passed, $FAIL failed"
 if [[ $FAIL -gt 0 ]]; then
