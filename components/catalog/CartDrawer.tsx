@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Product, Zone, OrderItem } from '@/types/bodega';
+import { Product, Zone, OrderItem, CreatedOrderResult } from '@/types/bodega';
 import { formatPrice } from '@/utils/format';
 import { Button } from '@/components/ui/Button/Button';
 import { Input } from '@/components/ui/Input/Input';
-import { X, Plus, Minus, ShoppingCart, CheckCircle2 } from 'lucide-react';
+import { X, Plus, Minus, ShoppingCart, CheckCircle2, Bike, Store } from 'lucide-react';
 import { buildWhatsAppUrl, formatOrderForWhatsApp } from '@/utils/whatsapp';
+import { cn } from '@/utils/cn';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -23,9 +24,10 @@ interface CartDrawerProps {
     cliente_telefono: string;
     cliente_direccion: string;
     zone_id: string | null;
+    tipo?: 'delivery' | 'retiro';
     notas: string;
     metodo_pago: string;
-  }) => Promise<string>;
+  }) => Promise<CreatedOrderResult>;
 }
 
 export function CartDrawer({
@@ -40,6 +42,7 @@ export function CartDrawer({
   onRemove,
   onSubmitOrder,
 }: CartDrawerProps) {
+  const [tipo, setTipo] = useState<'delivery' | 'retiro'>('delivery');
   const [clienteNombre, setClienteNombre] = useState('');
   const [clienteTelefono, setClienteTelefono] = useState('');
   const [clienteDireccion, setClienteDireccion] = useState('');
@@ -47,7 +50,13 @@ export function CartDrawer({
   const [metodoPago, setMetodoPago] = useState<string>('efectivo');
   const [notas, setNotas] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [sent, setSent] = useState<{ waUrl: string; total: number; count: number } | null>(null);
+  const [sent, setSent] = useState<{
+    waUrl: string;
+    total: number;
+    count: number;
+    numero: number | null;
+    trackingUrl: string | null;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const close = () => {
@@ -56,21 +65,37 @@ export function CartDrawer({
     onClose();
   };
 
-  const selectedZone = zones.find((z) => z.id === zoneId);
+  const isRetiro = tipo === 'retiro';
+  const selectedZone = isRetiro ? null : zones.find((z) => z.id === zoneId);
   const subtotal = items.reduce((sum, item) => sum + item.subtotal, 0);
   const deliveryCost = selectedZone?.costo ?? 0;
   const total = subtotal + deliveryCost;
-  const meetsMinimum = !selectedZone || subtotal >= selectedZone.minimo;
+  const meetsMinimum = isRetiro || !selectedZone || subtotal >= selectedZone.minimo;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0 || submitting) return;
 
-    if (!clienteNombre.trim() || !clienteTelefono.trim() || !clienteDireccion.trim()) {
-      setError('Completá tu nombre, teléfono y dirección para enviar el pedido.');
+    const cleanNombre = clienteNombre.trim();
+    const cleanTelefono = clienteTelefono.replace(/[^\d]/g, '');
+    const cleanDireccion = clienteDireccion.trim();
+
+    if (cleanNombre.length < 2) {
+      setError('Por favor completá tu nombre y apellido (al menos 2 caracteres).');
       return;
     }
-    if (selectedZone && !meetsMinimum) {
+
+    if (cleanTelefono.length < 10) {
+      setError('Ingresá un teléfono válido de al menos 10 dígitos (ej: 04121234567).');
+      return;
+    }
+
+    if (!isRetiro && cleanDireccion.length < 5) {
+      setError('Por favor indicá una dirección detallada (calle, número de casa o punto de referencia).');
+      return;
+    }
+
+    if (!isRetiro && selectedZone && !meetsMinimum) {
       setError(
         `El pedido mínimo para ${selectedZone.nombre} es ${formatPrice(selectedZone.minimo)}`
       );
@@ -80,50 +105,68 @@ export function CartDrawer({
     setSubmitting(true);
     setError(null);
 
-    // Abrimos la pestaña ahora, dentro del gesto del usuario, para que el
-    // bloqueador de popups no la bloquee después del await.
+    // Abrimos la pestaña dentro del gesto del usuario para evitar bloqueador de popups
     const waWin = window.open('', '_blank');
 
     try {
-      const orderId = await onSubmitOrder({
+      const direccionFinal = isRetiro ? 'Retiro en bodega' : clienteDireccion;
+      const created = await onSubmitOrder({
         cliente_nombre: clienteNombre,
         cliente_telefono: clienteTelefono,
-        cliente_direccion: clienteDireccion,
-        zone_id: zoneId || null,
+        cliente_direccion: direccionFinal,
+        zone_id: isRetiro ? null : zoneId || null,
+        tipo,
         notas,
         metodo_pago: metodoPago,
       });
 
-      const message = formatOrderForWhatsApp(
+      const trackingUrl =
+        created.chat_token && typeof window !== 'undefined'
+          ? `${window.location.origin}/pedido/${created.id}?token=${created.chat_token}`
+          : null;
+
+      const baseMessage = formatOrderForWhatsApp(
         {
           cliente_nombre: clienteNombre,
           cliente_telefono: clienteTelefono,
-          cliente_direccion: clienteDireccion,
-          items,
-          total,
+          cliente_direccion: direccionFinal,
+          tipo,
+          items: created.items,
+          total: created.total,
           notas,
           metodo_pago: metodoPago,
-          ref: orderId ? orderId.slice(0, 8).toUpperCase() : null,
+          ref: created.numero
+            ? `#${created.numero}`
+            : created.id.slice(0, 8).toUpperCase(),
         },
         storeName,
         selectedZone ?? null
       );
+      const message = trackingUrl
+        ? `${baseMessage}\n\nSeguí tu pedido en vivo: ${trackingUrl}`
+        : baseMessage;
       const waUrl = buildWhatsAppUrl(storeWhatsapp, message);
 
       setSent({
         waUrl,
-        total,
-        count: items.reduce((sum, item) => sum + item.cantidad, 0),
+        total: created.total,
+        count: created.items.reduce((sum, item) => sum + item.cantidad, 0),
+        numero: created.numero,
+        trackingUrl,
       });
 
       try {
         if (waWin) waWin.location.href = waUrl;
       } catch {
-        // Si no podemos navegar la pestaña, queda el botón de la pantalla de éxito
+        // En caso de fallo queda el botón de éxito
       }
-    } catch (error) {
+    } catch (err) {
       if (waWin) waWin.close();
-      setError('No pudimos enviar tu pedido. Revisá tu conexión e intentá de nuevo.');
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'No pudimos enviar tu pedido. Revisá tu conexión e intentá de nuevo.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -158,44 +201,105 @@ export function CartDrawer({
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
               <CheckCircle2 className="h-9 w-9 text-green-600" />
             </div>
-            <h3 className="text-xl font-bold">¡Pedido enviado!</h3>
+            <h3 className="text-xl font-bold">
+              ¡Pedido{sent.numero ? ` #${sent.numero}` : ''} enviado!
+            </h3>
             <p className="text-sm text-gray-600">
-              {sent.count} {sent.count === 1 ? 'producto' : 'productos'} · {formatPrice(sent.total)}
+              {sent.count} {sent.count === 1 ? 'producto' : 'productos'} ·{' '}
+              {formatPrice(sent.total)}
+            </p>
+            <p className="text-xs text-gray-400">
+              Total confirmado por la bodega
             </p>
             <p className="text-sm text-gray-500">
-              Se abrió WhatsApp con el detalle de tu pedido para enviárselo a la bodega.
-              Si no se abrió, tocá el botón.
+              Se abrió WhatsApp con el detalle de tu pedido para enviárselo a la
+              bodega. Si no se abrió, tocá el botón.
             </p>
+
+            {sent.trackingUrl && (
+              <a
+                href={sent.trackingUrl}
+                className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-6 text-sm font-bold text-white hover:bg-emerald-800"
+              >
+                Seguir mi pedido en vivo
+              </a>
+            )}
+
             <a
               href={sent.waUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-2 inline-flex h-12 w-full items-center justify-center rounded-md bg-green-600 px-6 text-sm font-medium text-white hover:bg-green-700"
+              className={
+                sent.trackingUrl
+                  ? 'inline-flex h-11 w-full items-center justify-center rounded-md border border-green-300 bg-green-50 px-6 text-sm font-semibold text-green-800 hover:bg-green-100'
+                  : 'mt-2 inline-flex h-12 w-full items-center justify-center rounded-md bg-green-600 px-6 text-sm font-medium text-white hover:bg-green-700'
+              }
             >
               Abrir WhatsApp
             </a>
+
+            {sent.trackingUrl && (
+              <p className="text-[11px] text-gray-400">
+                Guardá el enlace de seguimiento: es privado y te permite ver el
+                estado y chatear con la bodega.
+              </p>
+            )}
+
             <button
               onClick={close}
               className="text-sm text-gray-500 underline hover:text-gray-700"
             >
-              Seguir viendo productos
+              Volver al catálogo
             </button>
           </div>
         ) : items.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center text-gray-500">
+          <div className="flex flex-1 items-center justify-center p-6 text-gray-500">
             Tu carrito está vacío
           </div>
         ) : (
           <>
             <div className="flex-1 overflow-y-auto p-4">
-              <div className="space-y-3">
+              {/* Modalidad: Delivery o Retiro */}
+              <div className="mb-4">
+                <label className="mb-1.5 block text-xs font-semibold text-gray-600 uppercase tracking-wide">
+                  Modalidad de entrega
+                </label>
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setTipo('delivery')}
+                    className={cn(
+                      'flex items-center justify-center gap-2 rounded-md py-2 text-xs font-semibold transition-all',
+                      tipo === 'delivery'
+                        ? 'bg-white text-gray-900 shadow-2xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    )}
+                  >
+                    <Bike className="h-4 w-4 text-green-700" />
+                    Delivery
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTipo('retiro')}
+                    className={cn(
+                      'flex items-center justify-center gap-2 rounded-md py-2 text-xs font-semibold transition-all',
+                      tipo === 'retiro'
+                        ? 'bg-white text-gray-900 shadow-2xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    )}
+                  >
+                    <Store className="h-4 w-4 text-green-700" />
+                    Retiro en bodega
+                  </button>
+                </div>
+              </div>
+
+              {/* Lista de productos */}
+              <div className="divide-y">
                 {items.map((item) => {
                   const stock = getProductStock(item.product_id);
                   return (
-                    <div
-                      key={item.product_id}
-                      className="flex items-center justify-between rounded-lg border p-3"
-                    >
+                    <div key={item.product_id} className="flex items-center justify-between py-3">
                       <div className="flex-1">
                         <p className="text-sm font-medium">{item.nombre}</p>
                         <p className="text-xs text-gray-500">
@@ -236,8 +340,8 @@ export function CartDrawer({
                 })}
               </div>
 
-              {/* Zonas de entrega */}
-              {zones.length > 0 && (
+              {/* Zonas de entrega (solo si es delivery) */}
+              {!isRetiro && zones.length > 0 && (
                 <div className="mt-6">
                   <label className="mb-2 block text-sm font-medium">
                     Zona de entrega
@@ -265,7 +369,7 @@ export function CartDrawer({
                     value={clienteNombre}
                     onChange={(e) => setClienteNombre(e.target.value)}
                     required
-                    placeholder="Tu nombre"
+                    placeholder="Tu nombre completo"
                   />
                 </div>
                 <div>
@@ -277,15 +381,17 @@ export function CartDrawer({
                     placeholder="0412-1234567"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium">Dirección</label>
-                  <Input
-                    value={clienteDireccion}
-                    onChange={(e) => setClienteDireccion(e.target.value)}
-                    required
-                    placeholder="Dirección de entrega"
-                  />
-                </div>
+                {!isRetiro && (
+                  <div>
+                    <label className="mb-1 block text-sm font-medium">Dirección de entrega</label>
+                    <Input
+                      value={clienteDireccion}
+                      onChange={(e) => setClienteDireccion(e.target.value)}
+                      required={!isRetiro}
+                      placeholder="Calle, número de casa, punto de referencia"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="mb-1 block text-sm font-medium">Método de pago</label>
                   <select
@@ -293,13 +399,13 @@ export function CartDrawer({
                     onChange={(e) => setMetodoPago(e.target.value)}
                     className="w-full rounded-md border px-3 py-2 text-sm"
                   >
-                    <option value="efectivo">Efectivo</option>
+                    <option value="efectivo">Efectivo ($ / Bs.)</option>
                     <option value="pago_movil">Pago móvil</option>
                     <option value="transferencia">Transferencia</option>
-                    <option value="tarjeta">Tarjeta</option>
+                    <option value="tarjeta">Punto / Tarjeta</option>
                     <option value="zelle">Zelle</option>
                     <option value="usdt">USDT</option>
-                    <option value="binance">Binance</option>
+                    <option value="binance">Binance Pay</option>
                     <option value="paypal">PayPal</option>
                   </select>
                 </div>
@@ -322,19 +428,22 @@ export function CartDrawer({
                   <span>Subtotal</span>
                   <span>{formatPrice(subtotal)}</span>
                 </div>
-                {selectedZone && (
+                {!isRetiro && selectedZone && (
                   <div className="flex justify-between">
                     <span>Delivery ({selectedZone.nombre})</span>
                     <span>{formatPrice(deliveryCost)}</span>
                   </div>
                 )}
                 <div className="flex justify-between border-t pt-2 text-base font-bold">
-                  <span>Total</span>
+                  <span>Total estimado</span>
                   <span>{formatPrice(total)}</span>
                 </div>
+                <p className="text-[11px] text-gray-500">
+                  El total final lo confirma el servidor al enviar el pedido.
+                </p>
               </div>
 
-              {selectedZone && !meetsMinimum && (
+              {!isRetiro && selectedZone && !meetsMinimum && (
                 <p className="mb-2 text-xs text-red-600">
                   El pedido mínimo para {selectedZone.nombre} es {formatPrice(selectedZone.minimo)}
                 </p>
@@ -345,8 +454,14 @@ export function CartDrawer({
               <Button
                 type="submit"
                 form="checkout-form"
-                disabled={submitting || !meetsMinimum || !clienteNombre || !clienteTelefono || !clienteDireccion}
-                className="w-full"
+                disabled={
+                  submitting ||
+                  (!isRetiro && !meetsMinimum) ||
+                  !clienteNombre ||
+                  !clienteTelefono ||
+                  (!isRetiro && !clienteDireccion)
+                }
+                className="w-full bg-green-600 hover:bg-green-700 text-white font-bold"
                 size="lg"
               >
                 {submitting ? 'Enviando...' : `Pedir por WhatsApp`}

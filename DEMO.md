@@ -1,20 +1,95 @@
-# Demo local — Mi Bodega
+# Guía de Demostración — Mi Bodega v2.0
 
-Credenciales demo (solo local, sin secretos reales):
+Esta guía describe el recorrido paso a paso para **presentar y enseñar** todas las capacidades de la plataforma (Catálogo WhatsApp, Seguimiento de pedidos, Roles de equipo, Repartidores y Back-office contable).
 
-- Email: `demo@mibodega.app`
-- Password: `demo123456`
+---
 
-## Pasos
+## 1. Credenciales de Demostración
 
-1. Registrate en `/login` con ese email y password (esto crea el usuario en Supabase Auth).
-2. Pega el contenido de `supabase/seed-demo.sql` en el Supabase SQL Editor y ejecutalo.
-3. Entra a `/panel` y abri el catalogo publico en `/s/bodega-demo`.
+Todas las cuentas usan la misma contraseña para facilitar la presentación:
+* **Contraseña común:** `demo123456`
 
-## Que revisar en cada pantalla
+| Rol | Correo | Acceso / Propósito |
+|---|---|---|
+| **Dueño (Bodeguero)** | `demo@mibodega.app` | Acceso total al panel, finanzas, productos y equipo. |
+| **Empleado** | `empleado@mibodega.app` | Gestión de pedidos y productos en solo lectura. Sin acceso a contabilidad. |
+| **Repartidor** | `repartidor@mibodega.app` | Vista móvil simplificada: entregas en camino, fotos y confirmar entrega. |
 
-- `/panel`: lista de 5 pedidos en estados pendiente, confirmado, preparando, en_camino y entregado. Cambia un estado y verifica que se actualice.
-- `/panel/productos`: ~10 productos variados (viveres, lacteos, embutidos, limpieza, bebidas, snacks). El Jamon Endiablado tiene stock 0.
-- `/panel/zonas`: 2 zonas (Centro costo 20 minimo 100, La Isabelica costo 35 minimo 150).
-- `/panel/tienda`: datos de Bodega La Esquina (slug `bodega-demo`, WhatsApp 584120000000).
-- `/s/bodega-demo`: catalogo publico, buscador, filtro por categoria, carrito, boton "Instalar app" (PWA) y producto con stock 0 marcado como Agotado.
+> **Nota para activar cuentas nuevas:** Si es la primera vez que se usan en local, regístralas en `/login` con esos correos y `demo123456`. El script `seed-demo.sql` ya tiene las invitaciones precargadas con sus roles asignados.
+
+---
+
+## 2. Preparación Rápida (Local)
+
+1. En la consola del proyecto:
+   ```bash
+   npm run dev
+   ```
+2. Abre el navegador en `http://localhost:3000`.
+3. (Opcional) Si quieres resetear los datos de prueba, ejecuta en el Editor SQL de tu Supabase el script [`supabase/seed-demo.sql`](./supabase/seed-demo.sql).
+
+---
+
+## 3. Guión de Presentación Paso a Paso
+
+### Acto 1: La Experiencia del Cliente (Catálogo y Pedido)
+1. **Abrir el Catálogo Público:** Entra a [`/s/bodega-demo`](http://localhost:3000/s/bodega-demo).
+2. **Puntos clave a mostrar:**
+   * Diseño mobile-first con soporte PWA ("Instalar app").
+   * Buscador en tiempo real y filtro por categorías (víveres, lácteos, embutidos, etc.).
+   * Precios duales automáticos (Bs. y USD referencial a tasa BCV oficial).
+   * Control de stock visual: busca "Jamón Endiablado" y muestra la etiqueta **Agotado** (no permite agregarlo).
+3. **Flujo de Carrito y Checkout:**
+   * Agrega Harina PAN y Refresco al carrito.
+   * Abre el carrito. Selecciona modalidad **Delivery** (elige zona "Centro") o **Retiro en bodega**.
+   * Explica que el total en pantalla es un **estimado** y que PostgreSQL valida en el servidor precios, descuentos, costos de envío y stock mínimo en una sola transacción (`crear_pedido`).
+   * Haz clic en **Pedir por WhatsApp**:
+     * Se abre WhatsApp con el mensaje estructurado para la bodega.
+     * La pantalla de confirmación muestra el número humano de pedido (`#1`, `#2`...) y el **enlace de seguimiento en vivo**.
+
+---
+
+### Acto 2: Seguimiento en Vivo del Pedido (`/pedido/[id]?token=...`)
+1. **Abrir el Seguimiento:** Haz clic en el enlace de seguimiento generado o visita el pedido demo #4.
+2. **Puntos clave a mostrar:**
+   * **Timeline de Estados:** Barra de progreso dinámica (Recibido → Confirmado → Preparando → En camino → Entregado).
+   * **Seguridad sin login:** El cliente no necesita crearse cuenta ni recordar contraseñas; accede mediante su `token` seguro único.
+   * **Chat bidireccional:** Escribe un mensaje desde el seguimiento (ej: *"¿Tienen punto de referencia?"*).
+   * **Cancelación amigable:** Si el pedido está en estado `pendiente`, el cliente puede cancelarlo con un clic devolviendo el stock reservado.
+
+---
+
+### Acto 3: El Panel del Bodeguero (`demo@mibodega.app`)
+1. **Iniciar Sesión:** Entra a [`/login`](http://localhost:3000/login) con `demo@mibodega.app` / `demo123456`.
+2. **Gestión de Pedidos ([`/panel`](http://localhost:3000/panel)):**
+   * Vista de pedidos ordenados por urgencia y alertas visuales de pedidos demorados (>25 min).
+   * Indicador con globo rojo de **mensajes no leídos** en el chat.
+3. **Detalle del Pedido:** Abre el pedido #4:
+   * **Chat interno:** Lee el mensaje enviado por el cliente y responde desde el panel.
+   * **Evidencias fotográficas:** Muestra la sección de fotos del pedido (preparación, comprobantes de pago o fotos de empaque) almacenadas en Supabase Storage privado.
+   * **Despacho y Repartidores:** Haz clic en el botón de estado para despachar y selecciona al repartidor asignado de la lista del equipo.
+   * **Notificaciones por WhatsApp:** Muestra cómo el botón de WhatsApp pre-redacta un mensaje personalizado con el estado actual y datos del chofer.
+
+---
+
+### Acto 4: La Vista del Repartidor (`repartidor@mibodega.app`)
+1. **Iniciar Sesión:** Entra en una ventana de incógnito o simulador móvil a [`/login`](http://localhost:3000/login) con `repartidor@mibodega.app` / `demo123456`.
+2. **Puntos clave a mostrar:**
+   * La interfaz cambia automáticamente: el repartidor **no ve productos, no ve finanzas ni clientes ajenos**.
+   * Solo ve las **Entregas en camino** asignadas a él o en el pool disponible.
+   * Acceso rápido a llamada telefónica o chat de WhatsApp directo con el cliente.
+   * **Foto de entrega:** Botón para tomar foto con la cámara como comprobante de entrega en puerta.
+   * Botón **Confirmar entrega**: al tocarlo, el pedido pasa a entregado y se actualiza el seguimiento del cliente.
+
+---
+
+### Acto 5: Back-office y Finanzas de la Bodega
+*(Volviendo a la sesión del dueño)*
+1. **Inventario ([`/panel/productos`](http://localhost:3000/panel/productos)):**
+   * Edición rápida de stock y precios.
+   * Exportación e importación masiva de catálogo mediante Excel (`.xlsx`).
+2. **Tasa de Cambio ([`/panel/tienda`](http://localhost:3000/panel/tienda)):**
+   * Botón de actualización de tasa BCV en 1 clic que consulta la API de DolarAPI en tiempo real.
+3. **Contabilidad y Cierre ([`/panel/cierre`](http://localhost:3000/panel/cierre) y [`/panel/fiados`](http://localhost:3000/panel/fiados)):**
+   * Control de cuentas por cobrar ("Fiados") con abonos parciales en divisas o bolívares.
+   * Cuadre de caja diario con discriminación por método de pago (Efectivo $, Efectivo Bs, Pago Móvil, Zelle, Binance).

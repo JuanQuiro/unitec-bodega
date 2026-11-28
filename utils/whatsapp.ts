@@ -33,6 +33,7 @@ export interface WhatsAppOrderData {
   cliente_nombre: string;
   cliente_telefono: string;
   cliente_direccion: string;
+  tipo?: 'delivery' | 'retiro';
   items: OrderItem[];
   total: number;
   notas?: string | null;
@@ -52,10 +53,15 @@ export function formatOrderForWhatsApp(
   lines.push('');
   lines.push(`Cliente: ${order.cliente_nombre}`);
   lines.push(`Teléfono: ${order.cliente_telefono}`);
-  lines.push(`Dirección: ${order.cliente_direccion}`);
 
-  if (zone) {
-    lines.push(`Zona: ${zone.nombre} (${formatPrice(zone.costo)})`);
+  if (order.tipo === 'retiro') {
+    lines.push(`Modalidad: *Retiro en Bodega*`);
+  } else {
+    lines.push(`Modalidad: *Delivery*`);
+    lines.push(`Dirección: ${order.cliente_direccion}`);
+    if (zone) {
+      lines.push(`Zona: ${zone.nombre} (${formatPrice(zone.costo)})`);
+    }
   }
 
   lines.push('');
@@ -86,4 +92,66 @@ export function buildWhatsAppUrl(phone: string, message: string): string {
   const cleanPhone = normalizeVePhone(phone);
   const encodedMessage = encodeURIComponent(message);
   return `https://wa.me/${cleanPhone}?text=${encodedMessage}`;
+}
+
+export function buildStatusWhatsAppUrl({
+  phone,
+  clienteNombre,
+  orderNumber,
+  status,
+  storeName,
+  tipo,
+  repartidorNombre,
+  repartidorTelefono,
+  motivo,
+}: {
+  phone: string;
+  clienteNombre: string;
+  orderNumber: number | string;
+  status: string;
+  storeName: string;
+  tipo?: 'delivery' | 'retiro';
+  repartidorNombre?: string | null;
+  repartidorTelefono?: string | null;
+  motivo?: string | null;
+}): string {
+  const numText = `#${orderNumber}`;
+  const firstName = clienteNombre.trim().split(' ')[0] || clienteNombre;
+
+  let message = '';
+
+  switch (status) {
+    case 'confirmado':
+      message = `¡Hola ${firstName}! 👋 Te confirmamos que tu pedido ${numText} en *${storeName}* ha sido aceptado con éxito. En breve comenzaremos a prepararlo.`;
+      break;
+    case 'preparando':
+      message = `¡Hola ${firstName}! 📦 Ya estamos preparando tu pedido ${numText} en *${storeName}*. Cuidamos cada detalle de tus productos.`;
+      break;
+    case 'listo':
+      message = `¡Hola ${firstName}! 🏬 Tu pedido ${numText} ya está *listo y empacado* en el mostrador de *${storeName}*. ¡Puedes pasar a retirarlo cuando gustes!`;
+      break;
+    case 'en_camino': {
+      let driverText = '';
+      if (repartidorNombre) {
+        driverText = ` Llega con nuestro repartidor ${repartidorNombre}${
+          repartidorTelefono ? ` (Tlf: ${repartidorTelefono})` : ''
+        }.`;
+      }
+      message = `¡Hola ${firstName}! 🛵 Tu pedido ${numText} de *${storeName}* ya va en camino hacia tu dirección.${driverText} ¡Por favor atento a tu timbre/teléfono!`;
+      break;
+    }
+    case 'entregado':
+      message = `¡Hola ${firstName}! ✅ Tu pedido ${numText} figura como entregado. ¡Muchas gracias por tu compra en *${storeName}*! Quedamos atentos para tu próximo pedido.`;
+      break;
+    case 'cancelado': {
+      const motivoText = motivo ? ` por el siguiente motivo: "${motivo}"` : '.';
+      message = `Hola ${firstName}. Te notificamos que tu pedido ${numText} en *${storeName}* ha sido cancelado${motivoText} Si tienes alguna duda, escríbenos por acá.`;
+      break;
+    }
+    default:
+      message = `Hola ${firstName}, te escribimos de *${storeName}* respecto a tu pedido ${numText}.`;
+      break;
+  }
+
+  return buildWhatsAppUrl(phone, message);
 }

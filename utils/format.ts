@@ -22,6 +22,33 @@ export function formatDateShort(dateString: string): string {
   });
 }
 
+export function formatRelativeTime(dateString: string): string {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  if (diffMs < 0) return 'hace un momento';
+
+  const diffSec = Math.floor(diffMs / 1000);
+  const diffMin = Math.floor(diffSec / 60);
+  const diffHours = Math.floor(diffMin / 60);
+  const diffDays = Math.floor(diffHours / 24);
+
+  if (diffSec < 45) return 'hace unos segundos';
+  if (diffMin < 60) return `hace ${diffMin} min`;
+  if (diffHours === 1) return 'hace 1 hora';
+  if (diffHours < 24) return `hace ${diffHours} horas`;
+  if (diffDays === 1) return 'ayer';
+  if (diffDays < 7) return `hace ${diffDays} días`;
+  return formatDateShort(dateString);
+}
+
+export function isOrderDelayed(dateString: string, minutesThreshold = 25): boolean {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffMin = (now.getTime() - date.getTime()) / (1000 * 60);
+  return diffMin > minutesThreshold;
+}
+
 export function formatWhatsAppNumber(phone: string): string {
   return phone.replace(/[^\d]/g, '');
 }

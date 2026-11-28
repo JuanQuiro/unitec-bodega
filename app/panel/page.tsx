@@ -1,10 +1,17 @@
 import { createClient } from '@/utils/supabase/server';
 import { getUser } from '@/utils/supabase/queries';
 import { getMyStore } from '@/utils/supabase/store';
-import { Order, Zone, ORDER_STATUSES, OrderStatus } from '@/types/bodega';
+import {
+  Order,
+  Zone,
+  ORDER_STATUSES,
+  OrderStatus,
+  RepartidorOption,
+} from '@/types/bodega';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import OrdersClient from './OrdersClient';
+import RepartidorView from './RepartidorView';
 
 async function getOrders(storeId: string): Promise<Order[]> {
   const supabase = createClient();
@@ -29,6 +36,16 @@ async function getZones(storeId: string): Promise<Zone[]> {
   return data as Zone[];
 }
 
+async function getDrivers(storeId: string): Promise<RepartidorOption[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('equipo_repartidores', {
+    p_store_id: storeId,
+  });
+
+  if (error) return [];
+  return (data || []) as RepartidorOption[];
+}
+
 export default async function PanelPage() {
   const supabase = createClient();
   const user = await getUser(supabase);
@@ -46,12 +63,42 @@ export default async function PanelPage() {
       </div>
     );
   }
-  const { store } = mine;
+  const { store, role } = mine;
 
   const [orders, zones] = await Promise.all([
     getOrders(store.id),
     getZones(store.id),
   ]);
+
+  if (role === 'repartidor') {
+    return (
+      <RepartidorView
+        orders={orders}
+        zones={zones}
+        storeName={store.nombre}
+        userId={user.id}
+      />
+    );
+  }
+
+  const [drivers, { data: unreadRows }] = await Promise.all([
+    getDrivers(store.id),
+    supabase
+      .from('bodega_messages')
+      .select('order_id')
+      .eq('store_id', store.id)
+      .eq('autor', 'cliente')
+      .eq('leido_bodega', false),
+  ]);
+
+  const unreadByOrder = (unreadRows || []).reduce<Record<string, number>>(
+    (acc, row) => {
+      const id = (row as { order_id: string }).order_id;
+      acc[id] = (acc[id] || 0) + 1;
+      return acc;
+    },
+    {}
+  );
 
   const { count: productsCount } = await supabase
     .from('products')
@@ -76,7 +123,10 @@ export default async function PanelPage() {
       <OrdersClient
         orders={orders}
         zones={zones}
-        storeId={store.id}
+        storeName={store.nombre}
+        storeTasa={store.tasa_bcv || 0}
+        drivers={drivers}
+        unreadByOrder={unreadByOrder}
       />
     </>
   );

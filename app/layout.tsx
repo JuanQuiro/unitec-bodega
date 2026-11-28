@@ -9,7 +9,6 @@ export const metadata: Metadata = {
   title: 'Mi Bodega - Pedidos por WhatsApp',
   description: 'Sistema de pedidos para bodegas de barrio',
   manifest: '/manifest.json',
-  themeColor: '#16a34a',
   appleWebApp: {
     capable: true,
     title: 'Mi Bodega',

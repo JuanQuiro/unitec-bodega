@@ -2,7 +2,14 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Store, Product, Zone, OrderItem, Order } from '@/types/bodega';
+import {
+  Store,
+  Product,
+  Zone,
+  OrderItem,
+  Order,
+  CreatedOrderResult,
+} from '@/types/bodega';
 import { StoreHeader } from '@/components/catalog/StoreHeader';
 import { SearchBar } from '@/components/catalog/SearchBar';
 import { CategoryFilter } from '@/components/catalog/CategoryFilter';
@@ -114,40 +121,46 @@ export default function CatalogClient({
     cliente_telefono: string;
     cliente_direccion: string;
     zone_id: string | null;
+    tipo?: 'delivery' | 'retiro';
     notas: string;
     metodo_pago: string;
-  }): Promise<string> => {
+  }): Promise<CreatedOrderResult> => {
     const supabase = createClient();
+    const isRetiro = orderData.tipo === 'retiro';
 
-    const selectedZone = zones.find((z) => z.id === orderData.zone_id);
-    const orderTotal =
-      cartItems.reduce((sum, item) => sum + item.subtotal, 0) +
-      (selectedZone?.costo ?? 0);
+    // El navegador solo envía la intención de compra. Precios, descuentos,
+    // delivery y total se calculan en crear_pedido (servidor).
+    const { data, error } = await supabase.rpc('crear_pedido', {
+      p_store_id: store.id,
+      p_cliente_nombre: orderData.cliente_nombre,
+      p_cliente_telefono: orderData.cliente_telefono,
+      p_cliente_direccion: isRetiro
+        ? 'Retiro en bodega'
+        : orderData.cliente_direccion,
+      p_zone_id: isRetiro ? null : orderData.zone_id,
+      p_tipo: isRetiro ? 'retiro' : 'delivery',
+      p_metodo_pago: orderData.metodo_pago,
+      p_notas: orderData.notas || null,
+      p_items: cartItems.map((item) => ({
+        product_id: item.product_id,
+        cantidad: item.cantidad,
+      })),
+    });
 
-    const order: Partial<Order> = {
-      store_id: store.id,
-      cliente_nombre: orderData.cliente_nombre,
-      cliente_telefono: orderData.cliente_telefono,
-      cliente_direccion: orderData.cliente_direccion,
-      zone_id: orderData.zone_id,
-      items: cartItems,
-      total: orderTotal,
-      estado: 'pendiente',
-      notas: orderData.notas || null,
-      metodo_pago: orderData.metodo_pago,
-    };
+    if (error) throw new Error(error.message);
 
-    const { data, error } = await supabase
-      .from('orders')
-      .insert(order)
-      .select('id')
-      .single();
-
-    if (error) throw error;
+    const created = data as Order;
+    const items = Array.isArray(created.items) ? created.items : cartItems;
 
     setCartItems([]);
 
-    return data.id;
+    return {
+      id: created.id,
+      numero: created.numero ?? null,
+      total: Number(created.total),
+      chat_token: created.chat_token ?? null,
+      items,
+    };
   };
 
   return (

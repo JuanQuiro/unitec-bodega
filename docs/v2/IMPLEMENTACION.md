@@ -1,0 +1,143 @@
+# Implementación v2.0 — changelog técnico
+
+Este documento registra la integración de la v2.0 en el repositorio. El informe
+académico (`Informe_Avances_Mi_Bodega_v2.0.docx`) describe el corte anterior;
+este archivo describe lo que quedó implementado y cómo desplegarlo.
+
+## Qué se implementó
+
+### Base de datos
+
+- `supabase/migrations/011_v2_rpc.sql`
+  - `crear_pedido(...)`: calcula precio, descuento, delivery, mínimo y total en
+    PostgreSQL. El navegador solo envía `product_id` y `cantidad`.
+  - `cambiar_estado_pedido(...)`: valida rol y transición, mueve stock e inserta
+    el evento en una sola transacción.
+  - Índice `idx_orders_phone_store` para el límite por teléfono.
+  - Política de invitaciones corregida: la tienda y el rol deben coincidir con
+    la invitación.
+- `supabase/migrations/012_v2_rls.sql`
+  - Revoca INSERT/UPDATE/DELETE directos sobre `orders` y `order_events`.
+  - Deja solo SELECT por membresía; la escritura pasa por las RPC.
+  - Elimina las políticas públicas y de escritura amplia de la v1.0.
+- `supabase/migrations/013_v2_operacion.sql`
+  - `orders.repartidor_user_id`: asignación por usuario, no solo por nombre.
+  - `bodega_members.telefono` y `bodega_invites.telefono`.
+  - `puede_ver_pedido(order_id)`: única fuente de visibilidad por pedido
+    (dueño, empleado, repartidor asignado o pool `en_camino`).
+  - `equipo_repartidores(store_id)`: lista el equipo para asignar entregas.
+  - `asignar_repartidor(...)`: asigna o reasigna sin cambiar el estado.
+  - `despachar_pedido(...)`: asigna y pasa a `en_camino` en una transacción.
+  - `reclamar_entrega(...)`: cualquier repartidor de la tienda toma una entrega
+    `en_camino` sin asignar.
+  - `cambiar_estado_pedido(...)` v2: el repartidor asignado solo puede confirmar
+    `en_camino → entregado`; dueño/empleado conservan el flujo completo.
+  - RLS fina de pedidos, eventos, mensajes, fotos y bucket `pedidos`.
+  - `chat_marcar_leido(...)`: solo owner/empleado; se revoca UPDATE directo.
+  - `pedido_chat_enviar(...)`: valida token, largo y ruta de foto; limita a 20
+    mensajes del cliente por pedido cada 5 minutos.
+  - `registrar_foto_pedido(...)`: valida tipo y ruta antes de registrar.
+  - `pedido_seguimiento(order_id, token)`: devuelve pedido, tienda, timeline y
+    chat en un solo `jsonb`, sin `chat_token`, `store_id` ni teléfonos internos.
+
+### Checkout y seguimiento público
+
+- `components/catalog/CatalogClient.tsx` llama a `crear_pedido` y usa el total,
+  el número y los items devueltos por el servidor.
+- `components/catalog/CartDrawer.tsx` muestra el total confirmado, el número de
+  pedido y un botón **Seguir mi pedido en vivo**. El mensaje de WhatsApp incluye
+  la URL `/pedido/[id]?token=...`.
+- `app/pedido/[id]/page.tsx` y `SeguimientoClient.tsx`: página pública con
+  stepper, timeline, resumen, cancelación mientras está pendiente, botón de
+  WhatsApp y chat con polling cada 15 segundos.
+- La página no es indexable y el token es privado; un token incorrecto devuelve
+  404.
+
+### Panel
+
+- `app/panel/OrdersClient.tsx` y
+  `app/panel/pedidos/[id]/PedidoDetailClient.tsx` llaman a las RPC; ya no
+  actualizan `orders`, ni mueven stock, ni insertan eventos desde el navegador.
+- Modal de despacho con selector de repartidor del equipo. Si el pedido ya está
+  `en_camino`, el mismo modal reasigna sin cambiar el estado.
+- Badge de mensajes sin leer por pedido y contador global en sidebar/nav móvil.
+- `app/panel/RepartidorView.tsx`: el repartidor ve el pool y sus entregas,
+  puede **Tomar entrega**, **Marcar entregado** y adjuntar foto de entrega.
+- `components/panel/OrderChat.tsx`: chat del panel con polling y marcado de
+  leído; solo owner/empleado pueden responder.
+- `components/panel/OrderPhotos.tsx`: evidencia de preparación, entrega,
+  comprobante u otro; bucket privado con signed URLs.
+- `app/panel/equipo/EquipoClient.tsx`: invitaciones con teléfono y visualización
+  de rol/teléfono del equipo.
+- Se eliminó `utils/stock.ts` (`applyStockMovement`).
+
+### Autenticación y roles
+
+- `middleware.ts` llama a `updateSession`, renueva la sesión, protege `/panel` y
+  las APIs privadas (`/api/export`, `/api/import`, `/api/tasa`).
+- `app/auth/callback/route.ts` redirige a `/panel` o al `next` solicitado; el
+  login respeta `next`.
+- `MemberRole` incluye `repartidor`.
+- El empleado ve Productos en modo solo lectura.
+- El repartidor solo ve sus entregas asignadas y el pool `en_camino`; no puede
+  crear, despachar, cancelar ni reasignar pedidos. La RPC y la RLS lo bloquean.
+- El dueño puede invitar empleados o repartidores con teléfono desde Equipo.
+
+### Pruebas
+
+- `supabase/tests/v2_rpc.sh` ejecuta 84 verificaciones sobre PostgreSQL local:
+  total autoritativo, stock, transiciones, roles, DML directo, invitaciones,
+  zona obligatoria, anti-abuso, despacho con y sin usuario, reasignación,
+  pool, entrega por repartidor, chat, rate limit, fotos, storage, seguimiento
+  público y RLS.
+- `supabase/tests/README.md` explica cómo correrlas.
+
+## Orden de despliegue
+
+1. Aplicar `011_v2_rpc.sql` en staging.
+2. Desplegar el código de la UI que llama a las RPC.
+3. Verificar checkout, panel, roles y que no queden INSERT/UPDATE directos.
+4. Aplicar `012_v2_rls.sql`.
+5. Aplicar `013_v2_operacion.sql`.
+6. Desplegar la UI de fase 2 (seguimiento público, chat, fotos y repartidor).
+7. Repetir la matriz de `supabase/tests/v2_rpc.sh` contra staging con usuarios
+   reales y JWT de Supabase.
+8. Producción: respaldo, ventana de reversión y monitoreo de errores.
+
+> Si se aplica `012` antes de desplegar la UI, el checkout y el panel dejan de
+> guardar. La división 011/012 existe para evitar ese corte. `013` es compatible
+> con la UI anterior, pero el seguimiento público, el chat y las fotos requieren
+> la UI de fase 2.
+
+## Variables de entorno
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+`service_role` no se usa en el cliente. Las claves privadas deben vivir solo en
+el servidor.
+
+## Verificación ejecutada
+
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+./supabase/tests/v2_rpc.sh
+```
+
+Resultados de este corte:
+
+- TypeScript: sin errores.
+- ESLint: sin warnings ni errores.
+- Build de Next.js: correcto (incluye `/pedido/[id]`).
+- Pruebas SQL: 84/84.
+
+## Lo que queda para una siguiente fase
+
+- Push web con VAPID y notificaciones al cliente/repartidor.
+- Billing self-serve y planes.
+- Envío de la URL de seguimiento por correo o SMS (hoy se comparte por
+  WhatsApp).
+- Métricas de operación (tiempo de despacho, entregas por repartidor).
+- Pruebas E2E de navegador para el checkout y el panel.

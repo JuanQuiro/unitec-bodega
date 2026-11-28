@@ -1,9 +1,9 @@
 import { createClient } from './server';
-import type { Store } from '@/types/bodega';
+import type { MemberRole, Store } from '@/types/bodega';
 
-export type MemberRole = 'owner' | 'empleado';
+export type { MemberRole };
 
-// Resuelve la tienda del usuario: propia (owner) o por membresía (empleado).
+// Resuelve la tienda del usuario: propia (owner) o por membresía (empleado/repartidor).
 export async function getMyStore(
   userId: string
 ): Promise<{ store: Store; role: MemberRole } | null> {

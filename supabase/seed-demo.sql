@@ -26,6 +26,9 @@ declare
   v_p8 uuid; -- bulto harina
   v_p9 uuid; -- refresco
   v_p10 uuid; -- papas
+  v_order4 uuid;
+  v_order6 uuid;
+  v_chat_token4 uuid := '44444444-4444-4444-4444-444444444444';
 begin
   -- Buscar usuario demo (debe existir: registrarse primero en /login)
   select id into v_uid from auth.users where email = 'demo@mibodega.app';
@@ -126,16 +129,57 @@ begin
     344.00, 'preparando'
   );
 
-  -- 4) en_camino: queso x1 (320) + cloro x1 (55) + envio Isabelica (35) = 410
-  insert into public.orders (store_id, cliente_nombre, cliente_telefono, cliente_direccion, zone_id, items, total, estado)
+  -- 4) en_camino: delivery con seguimiento y chat demo
+  insert into public.orders (store_id, cliente_nombre, cliente_telefono, cliente_direccion, zone_id, items, total, estado, tipo, chat_token)
   values (
     v_store_id, 'Carlos Martinez', '584123456789', 'Sector 8, La Isabelica', v_zone_isabelica,
     jsonb_build_array(
       jsonb_build_object('product_id', v_p4, 'nombre', 'Queso Blanco Paisa', 'cantidad', 1, 'precio', 320.00, 'subtotal', 320.00),
       jsonb_build_object('product_id', v_p7, 'nombre', 'Cloro 1L', 'cantidad', 1, 'precio', 55.00, 'subtotal', 55.00)
     ),
-    410.00, 'en_camino'
-  );
+    410.00, 'en_camino', 'delivery', v_chat_token4
+  ) returning id into v_order4;
+
+  -- Eventos para ver el timeline en el seguimiento
+  insert into public.order_events (order_id, store_id, tipo, desde, hasta, actor_nombre)
+  values
+    (v_order4, v_store_id, 'estado', null, 'pendiente', 'Cliente'),
+    (v_order4, v_store_id, 'estado', 'pendiente', 'confirmado', 'Bodega'),
+    (v_order4, v_store_id, 'estado', 'confirmado', 'preparando', 'Bodega'),
+    (v_order4, v_store_id, 'estado', 'preparando', 'en_camino', 'Bodega');
+
+  -- Mensajes de chat demostrativos
+  insert into public.bodega_messages (store_id, order_id, autor, autor_nombre, body, leido_bodega, leido_cliente)
+  values
+    (v_store_id, v_order4, 'cliente', 'Carlos Martinez', 'Buenas tardes, ¿tienen punto de referencia para la entrega?', true, true),
+    (v_store_id, v_order4, 'bodega', 'Bodega La Esquina', 'Hola Carlos, ya el repartidor va en camino al Sector 8 cerca de la panadería.', true, true);
+
+  -- Repartidor demo asignado al pedido #4 (en camino)
+  update public.orders
+     set repartidor_user_id = (select id from auth.users where email = 'repartidor@mibodega.app'),
+         repartidor_nombre = 'Luis Repartidor',
+         repartidor_telefono = '584124445566'
+   where id = v_order4;
+
+  -- Equipo demo: empleado y repartidor con membresía y teléfono
+  insert into public.bodega_members (store_id, user_id, role, telefono)
+  select v_store_id, u.id, 'empleado', '584141112233'
+    from auth.users u where u.email = 'empleado@mibodega.app'
+  on conflict (store_id, user_id) do update
+    set role = excluded.role, telefono = excluded.telefono;
+
+  insert into public.bodega_members (store_id, user_id, role, telefono)
+  select v_store_id, u.id, 'repartidor', '584124445566'
+    from auth.users u where u.email = 'repartidor@mibodega.app'
+  on conflict (store_id, user_id) do update
+    set role = excluded.role, telefono = excluded.telefono;
+
+  -- Invitaciones de prueba para Empleado y Repartidor
+  insert into public.bodega_invites (store_id, email, role, telefono)
+  values
+    (v_store_id, 'empleado@mibodega.app', 'empleado', '584141112233'),
+    (v_store_id, 'repartidor@mibodega.app', 'repartidor', '584124445566')
+  on conflict do nothing;
 
   -- 5) entregado: arroz x1 (78) + papas x1 (95) + refresco x1 (120) + envio Centro (20) = 313
   insert into public.orders (store_id, cliente_nombre, cliente_telefono, cliente_direccion, zone_id, items, total, estado)
@@ -148,4 +192,21 @@ begin
     ),
     313.00, 'entregado'
   );
+
+  -- 6) pool: en camino sin repartidor asignado, para probar "Tomar entrega"
+  insert into public.orders (store_id, cliente_nombre, cliente_telefono, cliente_direccion, zone_id, items, total, estado, tipo)
+  values (
+    v_store_id, 'Pedro Rojas', '584126543210', 'Calle 5, Centro', v_zone_centro,
+    jsonb_build_array(
+      jsonb_build_object('product_id', v_p1, 'nombre', 'Harina de Maiz PAN 1kg', 'cantidad', 1, 'precio', 85.50, 'subtotal', 85.50)
+    ),
+    105.50, 'en_camino', 'delivery'
+  ) returning id into v_order6;
+
+  insert into public.order_events (order_id, store_id, tipo, desde, hasta, actor_nombre)
+  values
+    (v_order6, v_store_id, 'estado', null, 'pendiente', 'Cliente'),
+    (v_order6, v_store_id, 'estado', 'pendiente', 'confirmado', 'Bodega'),
+    (v_order6, v_store_id, 'estado', 'confirmado', 'preparando', 'Bodega'),
+    (v_order6, v_store_id, 'estado', 'preparando', 'en_camino', 'Bodega');
 end $$;

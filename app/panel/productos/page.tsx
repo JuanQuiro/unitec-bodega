@@ -30,9 +30,18 @@ export default async function ProductsPage() {
   if (!mine) {
     redirect('/panel/onboarding');
   }
-  const { store } = mine;
+  if (mine.role === 'repartidor') {
+    redirect('/panel');
+  }
+  const { store, role } = mine;
 
   const products = await getProducts(store.id);
 
-  return <ProductsClient products={products} storeId={store.id} />;
+  return (
+    <ProductsClient
+      products={products}
+      storeId={store.id}
+      readOnly={role !== 'owner'}
+    />
+  );
 }

@@ -25,13 +25,22 @@ export default async function PanelLayout({
       .from('bodega_invites')
       .select('*')
       .eq('email', user.email);
-    const invites = (invitesData || []) as { store_id: string; role: 'owner' | 'empleado' }[];
+    const invites = (invitesData || []) as {
+      store_id: string;
+      role: 'owner' | 'empleado' | 'repartidor';
+      telefono: string | null;
+    }[];
     for (const inv of invites) {
       await supabase
         .from('bodega_members')
         .upsert(
-          { store_id: inv.store_id, user_id: user.id, role: inv.role } as never,
-          { onConflict: 'store_id,user_id' }
+          {
+            store_id: inv.store_id,
+            user_id: user.id,
+            role: inv.role,
+            telefono: inv.telefono,
+          } as never,
+          { onConflict: 'store_id,user_id', ignoreDuplicates: true }
         );
       await supabase
         .from('bodega_invites')
@@ -43,6 +52,17 @@ export default async function PanelLayout({
 
   const mine = await getMyStore(user.id);
   const role = mine?.role || 'owner';
+
+  let unreadMessages = 0;
+  if (mine && role !== 'repartidor') {
+    const { count } = await supabase
+      .from('bodega_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('store_id', mine.store.id)
+      .eq('autor', 'cliente')
+      .eq('leido_bodega', false);
+    unreadMessages = count || 0;
+  }
 
   let banner: { kind: 'warn' | 'error'; text: string } | null = null;
   if (mine && role === 'owner') {
@@ -70,7 +90,7 @@ export default async function PanelLayout({
 
   return (
     <div className="flex min-h-screen bg-gray-50">
-      <PanelSidebar role={role} />
+      <PanelSidebar role={role} unreadMessages={unreadMessages} />
       <main className="flex-1 p-4 pb-24 md:p-6 md:pb-6">
         {banner && (
           <div
@@ -88,7 +108,7 @@ export default async function PanelLayout({
         )}
         {children}
       </main>
-      <MobileNav role={role} />
+      <MobileNav role={role} unreadMessages={unreadMessages} />
     </div>
   );
 }

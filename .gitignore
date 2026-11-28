@@ -43,3 +43,7 @@ certificates
 
 # local tooling
 .atl/
+
+# supabase cli
+supabase/.temp/
+*.tsbuildinfo

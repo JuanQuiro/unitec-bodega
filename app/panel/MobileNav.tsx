@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Package, ShoppingCart, Store, Calculator, HandCoins } from 'lucide-react';
+import type { MemberRole } from '@/types/bodega';
 
 const navItems = [
   { href: '/panel', label: 'Pedidos', icon: ShoppingCart },
@@ -12,16 +13,32 @@ const navItems = [
   { href: '/panel/tienda', label: 'Tienda', icon: Store },
 ];
 
-export default function MobileNav({ role = 'owner' }: { role?: 'owner' | 'empleado' }) {
+export default function MobileNav({
+  role = 'owner',
+  unreadMessages = 0,
+}: {
+  role?: MemberRole;
+  unreadMessages?: number;
+}) {
   const pathname = usePathname();
   const items =
     role === 'owner'
       ? navItems
+      : role === 'repartidor'
+      ? navItems.filter((i) => i.href === '/panel')
       : navItems.filter((i) => ['/panel', '/panel/productos'].includes(i.href));
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 border-t bg-white md:hidden">
-      <div className={`grid ${items.length > 2 ? 'grid-cols-5' : 'grid-cols-2'}`}>
+      <div
+        className={`grid ${
+          items.length > 2
+            ? 'grid-cols-5'
+            : items.length === 1
+            ? 'grid-cols-1'
+            : 'grid-cols-2'
+        }`}
+      >
         {items.map((item) => {
           const isActive =
             item.href === '/panel'
@@ -36,9 +53,16 @@ export default function MobileNav({ role = 'owner' }: { role?: 'owner' | 'emplea
                 isActive ? 'text-green-700' : 'text-gray-500'
               }`}
             >
-              <item.icon
-                className={`h-5 w-5 ${isActive ? 'text-green-700' : 'text-gray-400'}`}
-              />
+              <span className="relative">
+                <item.icon
+                  className={`h-5 w-5 ${isActive ? 'text-green-700' : 'text-gray-400'}`}
+                />
+                {item.href === '/panel' && unreadMessages > 0 && (
+                  <span className="absolute -right-2 -top-1.5 rounded-full bg-rose-600 px-1 py-0.5 text-[9px] font-bold leading-none text-white">
+                    {unreadMessages > 9 ? '9+' : unreadMessages}
+                  </span>
+                )}
+              </span>
               {item.label}
             </Link>
           );

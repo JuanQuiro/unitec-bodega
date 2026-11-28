@@ -19,6 +19,13 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState('');
   const router = useRouter();
 
+  const nextPath = () => {
+    if (typeof window === 'undefined') return '/panel';
+    const next = new URLSearchParams(window.location.search).get('next');
+    if (!next || !next.startsWith('/') || next.startsWith('//')) return '/panel';
+    return next;
+  };
+
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -36,7 +43,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.push('/panel');
+    router.push(nextPath());
     router.refresh();
   };
 
@@ -64,7 +71,7 @@ export default function LoginPage() {
       return;
     }
 
-    router.push('/panel');
+    router.push(nextPath());
     router.refresh();
   };
 

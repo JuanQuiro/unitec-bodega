@@ -22,8 +22,22 @@ export default async function EquipoPage() {
   return (
     <EquipoClient
       storeId={store.id}
-      members={(members || []) as { id: string; user_id: string; role: string }[]}
-      invites={(invites || []) as { id: string; email: string; role: string }[]}
+      members={
+        (members || []) as {
+          id: string;
+          user_id: string;
+          role: string;
+          telefono?: string | null;
+        }[]
+      }
+      invites={
+        (invites || []) as {
+          id: string;
+          email: string;
+          role: string;
+          telefono?: string | null;
+        }[]
+      }
     />
   );
 }

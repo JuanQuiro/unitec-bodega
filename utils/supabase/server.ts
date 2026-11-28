@@ -1,13 +1,16 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import type { Database } from '@/types/bodega';
 
 // Define a function to create a Supabase client for server-side operations
 // The function takes a cookie store created with next/headers cookies as an argument
-export const createClient = () => {
+export const createClient = (): SupabaseClient<Database> => {
   const cookieStore = cookies();
 
-  return createServerClient<Database>(
+  // @supabase/ssr 0.1.x tipa contra un SupabaseClient anterior (3 genéricos);
+  // el cast mantiene el cliente tipado con el Database actual.
+  return createServerClient(
     // Pass Supabase URL and anonymous key from the environment to the client
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -39,5 +42,5 @@ export const createClient = () => {
         }
       }
     }
-  );
+  ) as unknown as SupabaseClient<Database>;
 };

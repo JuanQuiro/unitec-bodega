@@ -13,11 +13,13 @@ import { Plus, Pencil, Trash2, X, Upload } from 'lucide-react';
 interface ProductsClientProps {
   products: Product[];
   storeId: string;
+  readOnly?: boolean;
 }
 
 export default function ProductsClient({
   products: initialProducts,
   storeId,
+  readOnly = false,
 }: ProductsClientProps) {
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [showForm, setShowForm] = useState(false);
@@ -151,26 +153,36 @@ export default function ProductsClient({
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Productos</h2>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => setImportMode(!importMode)}
-          >
-            <Upload className="mr-2 h-4 w-4" />
-            Importar Excel
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setBulkMode(!bulkMode)}
-          >
-            Remarcar %
-          </Button>
-          <Button onClick={() => setShowForm(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Nuevo producto
-          </Button>
+        <div>
+          <h2 className="text-2xl font-bold">Productos</h2>
+          {readOnly && (
+            <p className="mt-1 text-sm text-gray-600">
+              Vista de solo lectura. Solo el dueño puede editar precios, stock y
+              disponibilidad.
+            </p>
+          )}
         </div>
+        {!readOnly && (
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setImportMode(!importMode)}
+            >
+              <Upload className="mr-2 h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setBulkMode(!bulkMode)}
+            >
+              Remarcar %
+            </Button>
+            <Button onClick={() => setShowForm(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Nuevo producto
+            </Button>
+          </div>
+        )}
       </div>
 
       {bulkMode && (
@@ -341,7 +353,7 @@ export default function ProductsClient({
                 <th className="p-4">Margen</th>
                 <th className="p-4">Stock</th>
               <th className="p-4">Estado</th>
-              <th className="p-4">Acciones</th>
+              {!readOnly && <th className="p-4">Acciones</th>}
             </tr>
           </thead>
           <tbody>
@@ -382,44 +394,60 @@ export default function ProductsClient({
                   )}
                 </td>
                 <td className="p-4">
-                  <button
-                    onClick={() => handleToggleActive(product)}
-                    className={`rounded-full px-2 py-1 text-xs font-medium ${
-                      product.activo
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-gray-100 text-gray-600'
-                    }`}
-                  >
-                    {product.activo ? 'Activo' : 'Inactivo'}
-                  </button>
+                  {readOnly ? (
+                    <span
+                      className={`rounded-full px-2 py-1 text-xs font-medium ${
+                        product.activo
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      {product.activo ? 'Activo' : 'Inactivo'}
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => handleToggleActive(product)}
+                      className={`rounded-full px-2 py-1 text-xs font-medium ${
+                        product.activo
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      {product.activo ? 'Activo' : 'Inactivo'}
+                    </button>
+                  )}
                 </td>
-                <td className="p-4">
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => {
-                        setCompraProduct(product);
-                        setCompraQty('');
-                        setCompraCosto(product.costo > 0 ? String(product.costo) : '');
-                      }}
-                      className="rounded px-1 text-xs font-medium text-green-700 hover:bg-green-50"
-                      title="Registrar compra (suma stock)"
-                    >
-                      + Stock
-                    </button>
-                    <button
-                      onClick={() => setEditingProduct(product)}
-                      className="rounded p-1 hover:bg-gray-100"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => setDeleteConfirm(product.id)}
-                      className="rounded p-1 text-red-500 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </td>
+                {!readOnly && (
+                  <td className="p-4">
+                    <div className="flex gap-1">
+                      <button
+                        onClick={() => {
+                          setCompraProduct(product);
+                          setCompraQty('');
+                          setCompraCosto(
+                            product.costo > 0 ? String(product.costo) : ''
+                          );
+                        }}
+                        className="rounded px-1 text-xs font-medium text-green-700 hover:bg-green-50"
+                        title="Registrar compra (suma stock)"
+                      >
+                        + Stock
+                      </button>
+                      <button
+                        onClick={() => setEditingProduct(product)}
+                        className="rounded p-1 hover:bg-gray-100"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => setDeleteConfirm(product.id)}
+                        className="rounded p-1 text-red-500 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

@@ -60,21 +60,46 @@ export const createClient = (request: NextRequest) => {
   return { supabase, response };
 };
 
+const PRIVATE_API_PREFIXES = ['/api/export', '/api/import', '/api/tasa'];
+
 export const updateSession = async (request: NextRequest) => {
+  const { pathname, search } = request.nextUrl;
+
   try {
-    // This `try/catch` block is only here for the interactive tutorial.
-    // Feel free to remove once you have Supabase connected.
     const { supabase, response } = createClient(request);
 
-    // This will refresh session if expired - required for Server Components
-    // https://supabase.com/docs/guides/auth/server-side/nextjs
-    await supabase.auth.getUser();
+    // Renueva el token si venció. Es obligatorio para Server Components.
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+
+    const isPanel = pathname.startsWith('/panel');
+    const isPrivateApi =
+      PRIVATE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) &&
+      !pathname.startsWith('/api/import/plantilla');
+
+    if (!user && isPrivateApi) {
+      return NextResponse.json(
+        { error: 'no autorizado' },
+        { status: 401 }
+      );
+    }
+
+    if (!user && isPanel) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/login';
+      url.search = '';
+      url.searchParams.set('next', `${pathname}${search}`);
+
+      const redirect = NextResponse.redirect(url);
+      // Conserva las cookies renovadas por Supabase antes de redirigir.
+      response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
+    }
 
     return response;
-  } catch (e) {
-    // If you are here, a Supabase client could not be created!
-    // This is likely because you have not set up environment variables.
-    // Check out http://localhost:3000 for Next Steps.
+  } catch {
+    // Sin variables de entorno o con Supabase caído: no bloquees el render público.
     return NextResponse.next({
       request: {
         headers: request.headers

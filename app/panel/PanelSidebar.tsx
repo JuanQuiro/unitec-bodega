@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Package, ShoppingCart, MapPin, Store, LogOut, Calculator, HandCoins, Receipt, Lock, Users } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { useRouter } from 'next/navigation';
+import type { MemberRole } from '@/types/bodega';
 
 const navItems = [
   { href: '/panel', label: 'Pedidos', icon: ShoppingCart },
@@ -20,10 +21,22 @@ const navItems = [
 
 const EMPLEADO_HREFS = ['/panel', '/panel/productos'];
 
-export default function PanelSidebar({ role = 'owner' }: { role?: 'owner' | 'empleado' }) {
+export default function PanelSidebar({
+  role = 'owner',
+  unreadMessages = 0,
+}: {
+  role?: MemberRole;
+  unreadMessages?: number;
+}) {
   const pathname = usePathname();
   const router = useRouter();
-  const items = role === 'owner' ? navItems : navItems.filter((i) => EMPLEADO_HREFS.includes(i.href));
+  const allowed =
+    role === 'owner'
+      ? navItems
+      : role === 'repartidor'
+      ? navItems.filter((i) => i.href === '/panel')
+      : navItems.filter((i) => EMPLEADO_HREFS.includes(i.href));
+  const items = allowed;
 
   const handleLogout = async () => {
     const supabase = createClient();
@@ -57,6 +70,11 @@ export default function PanelSidebar({ role = 'owner' }: { role?: 'owner' | 'emp
             >
               <item.icon className="h-4 w-4" />
               {item.label}
+              {item.href === '/panel' && unreadMessages > 0 && (
+                <span className="ml-auto rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                  {unreadMessages > 99 ? '99+' : unreadMessages}
+                </span>
+              )}
             </Link>
           );
         })}
