@@ -107,6 +107,25 @@ npm run build
 La suite SQL recrea la base de prueba y aplica 001–013. Resultado esperado:
 `84 passed, 0 failed`.
 
+### Producción actual
+
+- **App:** <https://unitec-bodega.vercel.app> — Vercel, rama `main`.
+- **Backend:** Supabase autoalojado en el VPS; base `postgres` dentro del
+  contenedor `apexo-sb-db` y API en `apexo-sb-rest`/`apexo-sb-kong`.
+- **Migraciones aplicadas:** `007` a `013` (el remoto estaba en `006`).
+- **Respaldo previo:** `/root/backups/unitec-bodega-pre-v2-20261127-223358.dump`.
+- **Recarga de esquema:** después de crear RPC nuevas,
+  `notify pgrst, 'reload schema';` en la base.
+- **Cuentas demo:** `demo@mibodega.app`, `empleado@mibodega.app` y
+  `repartidor@mibodega.app`, contraseña `demo123456`.
+
+Restauración del respaldo (probar primero en una base aparte):
+
+```bash
+docker exec -i apexo-sb-db pg_restore -U postgres -d postgres \
+  --clean --if-exists < /root/backups/unitec-bodega-pre-v2-20261127-223358.dump
+```
+
 ## Diagnóstico rápido
 
 | Síntoma | Causa probable | Acción |

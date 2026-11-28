@@ -15,11 +15,22 @@ Todas las cuentas usan la misma contraseña para facilitar la presentación:
 | **Empleado** | `empleado@mibodega.app` | Gestión de pedidos y productos en solo lectura. Sin acceso a contabilidad. |
 | **Repartidor** | `repartidor@mibodega.app` | Vista móvil simplificada: entregas en camino, fotos y confirmar entrega. |
 
-> **Nota para activar cuentas nuevas:** Si es la primera vez que se usan en local, regístralas en `/login` con esos correos y `demo123456`. El script `seed-demo.sql` ya tiene las invitaciones precargadas con sus roles asignados.
+> **Nota:** En producción las tres cuentas ya están creadas y confirmadas. Para un entorno local nuevo, regístralas en `/login` con esos correos y `demo123456`; el script `seed-demo.sql` crea las invitaciones y las membresías del equipo.
 
 ---
 
-## 2. Preparación Rápida (Local)
+## 2. Preparación Rápida
+
+### 2.1 Producción (para la profesora)
+
+- **Aplicación:** <https://unitec-bodega.vercel.app>
+- **Catálogo:** <https://unitec-bodega.vercel.app/s/bodega-demo>
+- **Panel:** <https://unitec-bodega.vercel.app/login>
+- **Seguimiento del pedido #4 (en camino):** <https://unitec-bodega.vercel.app/pedido/7bcaf0ea-e634-4350-9865-b887e822a583?token=44444444-4444-4444-4444-444444444444>
+- **Pedido #6:** entrega en el pool, sin repartidor asignado, para probar **Tomar entrega** con la cuenta de repartidor.
+- **Pedido #7:** pedido pendiente creado desde el checkout, con un mensaje del cliente en el chat.
+
+### 2.2 Local
 
 1. En la consola del proyecto:
    ```bash
@@ -60,8 +71,8 @@ Todas las cuentas usan la misma contraseña para facilitar la presentación:
 ---
 
 ### Acto 3: El Panel del Bodeguero (`demo@mibodega.app`)
-1. **Iniciar Sesión:** Entra a [`/login`](http://localhost:3000/login) con `demo@mibodega.app` / `demo123456`.
-2. **Gestión de Pedidos ([`/panel`](http://localhost:3000/panel)):**
+1. **Iniciar Sesión:** Entra a [`/login`](https://unitec-bodega.vercel.app/login) con `demo@mibodega.app` / `demo123456`.
+2. **Gestión de Pedidos ([`/panel`](https://unitec-bodega.vercel.app/panel)):**
    * Vista de pedidos ordenados por urgencia y alertas visuales de pedidos demorados (>25 min).
    * Indicador con globo rojo de **mensajes no leídos** en el chat.
 3. **Detalle del Pedido:** Abre el pedido #4:
@@ -69,14 +80,15 @@ Todas las cuentas usan la misma contraseña para facilitar la presentación:
    * **Evidencias fotográficas:** Muestra la sección de fotos del pedido (preparación, comprobantes de pago o fotos de empaque) almacenadas en Supabase Storage privado.
    * **Despacho y Repartidores:** Haz clic en el botón de estado para despachar y selecciona al repartidor asignado de la lista del equipo.
    * **Notificaciones por WhatsApp:** Muestra cómo el botón de WhatsApp pre-redacta un mensaje personalizado con el estado actual y datos del chofer.
+4. **Pedidos extra para la demo:** el **#6** está en camino sin repartidor (pool) y el **#7** es un pedido pendiente creado desde el checkout con un mensaje del cliente en el chat.
 
 ---
 
 ### Acto 4: La Vista del Repartidor (`repartidor@mibodega.app`)
-1. **Iniciar Sesión:** Entra en una ventana de incógnito o simulador móvil a [`/login`](http://localhost:3000/login) con `repartidor@mibodega.app` / `demo123456`.
+1. **Iniciar Sesión:** Entra en una ventana de incógnito o simulador móvil a [`/login`](https://unitec-bodega.vercel.app/login) con `repartidor@mibodega.app` / `demo123456`.
 2. **Puntos clave a mostrar:**
    * La interfaz cambia automáticamente: el repartidor **no ve productos, no ve finanzas ni clientes ajenos**.
-   * Solo ve las **Entregas en camino** asignadas a él o en el pool disponible.
+   * Solo ve las **Entregas en camino** asignadas a él o en el pool disponible: el **#4** aparece asignado y el **#6** como **Disponible** con el botón **Tomar entrega**.
    * Acceso rápido a llamada telefónica o chat de WhatsApp directo con el cliente.
    * **Foto de entrega:** Botón para tomar foto con la cámara como comprobante de entrega en puerta.
    * Botón **Confirmar entrega**: al tocarlo, el pedido pasa a entregado y se actualiza el seguimiento del cliente.

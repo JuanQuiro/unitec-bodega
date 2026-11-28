@@ -133,6 +133,27 @@ Resultados de este corte:
 - Build de Next.js: correcto (incluye `/pedido/[id]`).
 - Pruebas SQL: 84/84.
 
+## Estado del despliegue (27/11/2026)
+
+- **Producción:** <https://unitec-bodega.vercel.app> (Vercel, rama `main`).
+- **Backend:** Supabase autoalojado en el VPS. El remoto estaba en la migración
+  `006`; se aplicaron `007`, `008`, `009`, `010`, `011`, `012` y `013` en ese
+  orden. PostgREST recargó el esquema después de las RPC nuevas.
+- **Respaldo previo:** `/root/backups/unitec-bodega-pre-v2-20261127-223358.dump`
+  (2.6 MB, verificado con `pg_restore -l`).
+- **Cuentas demo:** `demo@mibodega.app` (dueño), `empleado@mibodega.app` y
+  `repartidor@mibodega.app`, todas con `demo123456` y email confirmado.
+- **Datos de demo:** los 6 pedidos del seed más el pedido `#7` creado desde el
+  checkout. El `#4` está asignado a Luis Repartidor, el `#6` está en el pool y
+  el `#7` quedó pendiente con un mensaje del cliente en el chat. El `#4` tiene
+  una foto de entrega de ejemplo en el bucket privado.
+- **Verificación E2E manual:** seguimiento público con token (y 404 con token
+  inválido), checkout → WhatsApp con enlace de seguimiento, chat cliente →
+  badge de no leídos → marcado como leído, foto de entrega en Storage privado y
+  vistas de dueño, empleado y repartidor.
+- **Corrección de trial:** un trial activo ahora muestra los días restantes
+  reales y no aparece como vencido.
+
 ## Lo que queda para una siguiente fase
 
 - Push web con VAPID y notificaciones al cliente/repartidor.
@@ -140,4 +161,5 @@ Resultados de este corte:
 - Envío de la URL de seguimiento por correo o SMS (hoy se comparte por
   WhatsApp).
 - Métricas de operación (tiempo de despacho, entregas por repartidor).
-- Pruebas E2E de navegador para el checkout y el panel.
+- Automatizar las pruebas E2E de navegador que se validaron manualmente en este
+  despliegue.
