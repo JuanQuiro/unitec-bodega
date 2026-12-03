@@ -3,6 +3,11 @@ import type { MemberRole, Store } from '@/types/bodega';
 
 export type { MemberRole };
 
+// Columnas públicas de la tienda. Nunca incluir pin_mostrador_hash ni
+// metadatos internos del modo cliente en props de componentes.
+const STORE_COLUMNS =
+  'id,owner_id,slug,nombre,whatsapp,logo_url,direccion,activa,solo_retiro,fiado_plazo_dias,tasa_bcv,tasa_updated_at,created_at';
+
 // Resuelve la tienda del usuario: propia (owner) o por membresía (empleado/repartidor).
 export async function getMyStore(
   userId: string
@@ -11,7 +16,7 @@ export async function getMyStore(
 
   const { data: owned } = await supabase
     .from('stores')
-    .select('*')
+    .select(STORE_COLUMNS)
     .eq('owner_id', userId)
     .single();
   const own = owned as Store | null;
@@ -28,7 +33,7 @@ export async function getMyStore(
 
   const { data: memberStore } = await supabase
     .from('stores')
-    .select('*')
+    .select(STORE_COLUMNS)
     .eq('id', m.store_id)
     .single();
   const st = memberStore as Store | null;
