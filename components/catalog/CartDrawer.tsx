@@ -17,6 +17,7 @@ interface CartDrawerProps {
   zones: Zone[];
   storeName: string;
   storeWhatsapp: string;
+  soloRetiro?: boolean;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onRemove: (productId: string) => void;
   onSubmitOrder: (orderData: {
@@ -38,11 +39,14 @@ export function CartDrawer({
   zones,
   storeName,
   storeWhatsapp,
+  soloRetiro = false,
   onUpdateQuantity,
   onRemove,
   onSubmitOrder,
 }: CartDrawerProps) {
-  const [tipo, setTipo] = useState<'delivery' | 'retiro'>('delivery');
+  const [tipo, setTipo] = useState<'delivery' | 'retiro'>(
+    soloRetiro ? 'retiro' : 'delivery',
+  );
   const [clienteNombre, setClienteNombre] = useState('');
   const [clienteTelefono, setClienteTelefono] = useState('');
   const [clienteDireccion, setClienteDireccion] = useState('');
@@ -65,7 +69,7 @@ export function CartDrawer({
     onClose();
   };
 
-  const isRetiro = tipo === 'retiro';
+  const isRetiro = soloRetiro || tipo === 'retiro';
   const selectedZone = isRetiro ? null : zones.find((z) => z.id === zoneId);
   const subtotal = items.reduce((sum, item) => sum + item.subtotal, 0);
   const deliveryCost = selectedZone?.costo ?? 0;
@@ -115,7 +119,7 @@ export function CartDrawer({
         cliente_telefono: clienteTelefono,
         cliente_direccion: direccionFinal,
         zone_id: isRetiro ? null : zoneId || null,
-        tipo,
+        tipo: isRetiro ? 'retiro' : 'delivery',
         notas,
         metodo_pago: metodoPago,
       });
@@ -130,7 +134,7 @@ export function CartDrawer({
           cliente_nombre: clienteNombre,
           cliente_telefono: clienteTelefono,
           cliente_direccion: direccionFinal,
-          tipo,
+          tipo: isRetiro ? 'retiro' : 'delivery',
           items: created.items,
           total: created.total,
           notas,
@@ -264,42 +268,49 @@ export function CartDrawer({
                 <label className="mb-1.5 block text-xs font-semibold text-gray-600 uppercase tracking-wide">
                   Modalidad de entrega
                 </label>
-                <div className="grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setTipo('delivery')}
-                    className={cn(
-                      'flex items-center justify-center gap-2 rounded-md py-2 text-xs font-semibold transition-all',
-                      tipo === 'delivery'
-                        ? 'bg-white text-gray-900 shadow-2xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    )}
-                  >
-                    <Bike className="h-4 w-4 text-green-700" />
-                    Delivery
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTipo('retiro')}
-                    className={cn(
-                      'flex items-center justify-center gap-2 rounded-md py-2 text-xs font-semibold transition-all',
-                      tipo === 'retiro'
-                        ? 'bg-white text-gray-900 shadow-2xs'
-                        : 'text-gray-600 hover:text-gray-900'
-                    )}
-                  >
-                    <Store className="h-4 w-4 text-green-700" />
-                    Retiro en bodega
-                  </button>
-                </div>
+                {soloRetiro ? (
+                  <div className="flex items-center gap-2 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-xs font-semibold text-purple-800">
+                    <Store className="h-4 w-4" />
+                    Solo retiro en el local. No hay delivery.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setTipo('delivery')}
+                      className={cn(
+                        'flex items-center justify-center gap-2 rounded-md py-2 text-xs font-semibold transition-all',
+                        tipo === 'delivery'
+                          ? 'bg-white text-gray-900 shadow-2xs'
+                          : 'text-gray-600 hover:text-gray-900'
+                      )}
+                    >
+                      <Bike className="h-4 w-4 text-green-700" />
+                      Delivery
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTipo('retiro')}
+                      className={cn(
+                        'flex items-center justify-center gap-2 rounded-md py-2 text-xs font-semibold transition-all',
+                        tipo === 'retiro'
+                          ? 'bg-white text-gray-900 shadow-2xs'
+                          : 'text-gray-600 hover:text-gray-900'
+                      )}
+                    >
+                      <Store className="h-4 w-4 text-green-700" />
+                      Retiro en bodega
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Lista de productos */}
               <div className="divide-y">
-                {items.map((item) => {
-                  const stock = getProductStock(item.product_id);
+                {items.map((item, itemIdx) => {
+                  const stock = item.product_id ? getProductStock(item.product_id) : 0;
                   return (
-                    <div key={item.product_id} className="flex items-center justify-between py-3">
+                    <div key={`${item.product_id ?? 'libre'}-${itemIdx}`} className="flex items-center justify-between py-3">
                       <div className="flex-1">
                         <p className="text-sm font-medium">{item.nombre}</p>
                         <p className="text-xs text-gray-500">
@@ -309,7 +320,7 @@ export function CartDrawer({
 
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => onUpdateQuantity(item.product_id, item.cantidad - 1)}
+                          onClick={() => item.product_id && onUpdateQuantity(item.product_id, item.cantidad - 1)}
                           className="flex h-7 w-7 items-center justify-center rounded-full border hover:bg-gray-100"
                         >
                           <Minus className="h-3 w-3" />
@@ -318,14 +329,14 @@ export function CartDrawer({
                           {item.cantidad}
                         </span>
                         <button
-                          onClick={() => onUpdateQuantity(item.product_id, item.cantidad + 1)}
+                          onClick={() => item.product_id && onUpdateQuantity(item.product_id, item.cantidad + 1)}
                           disabled={item.cantidad >= stock}
                           className="flex h-7 w-7 items-center justify-center rounded-full border hover:bg-gray-100 disabled:opacity-50"
                         >
                           <Plus className="h-3 w-3" />
                         </button>
                         <button
-                          onClick={() => onRemove(item.product_id)}
+                          onClick={() => item.product_id && onRemove(item.product_id)}
                           className="ml-2 text-red-500 hover:text-red-700"
                         >
                           <X className="h-4 w-4" />

@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server';
 import { getUser } from '@/utils/supabase/queries';
 import { getMyStore } from '@/utils/supabase/store';
 import { Expense, Order, Payment } from '@/types/bodega';
+import { todayInStoreTZ } from '@/utils/format';
 import ContableClient from './ContableClient';
 
 interface PageProps {
@@ -19,14 +20,15 @@ export default async function ContablePage({ searchParams }: PageProps) {
   if (mine.role !== 'owner') redirect('/panel');
   const { store } = mine;
 
-  const to = searchParams?.to || new Date().toISOString().slice(0, 10);
+  const to = searchParams?.to || todayInStoreTZ();
   const from =
     searchParams?.from ||
-    new Date(Date.now() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    todayInStoreTZ(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000));
   const tasa = Number(searchParams?.tasa || store.tasa_bcv || 0);
 
-  const range = (q: string) => `${q}T00:00:00`;
-  const rangeEnd = (q: string) => `${q}T23:59:59`;
+  // Límites del día en hora de Venezuela (UTC-04:00), no en UTC.
+  const range = (q: string) => `${q}T00:00:00-04:00`;
+  const rangeEnd = (q: string) => `${q}T23:59:59.999-04:00`;
 
   const [{ data: ordersData }, { data: paymentsData }, { data: expensesData }, { data: productsData }] =
     await Promise.all([

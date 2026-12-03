@@ -1,4 +1,5 @@
 import { PAYMENT_METHODS } from '@/types/bodega';
+import { todayInStoreTZ } from './format';
 
 export const toNum = (v: unknown): number => {
   const n = Number(v);
@@ -46,10 +47,22 @@ export interface ArqueoRow {
 }
 
 export interface OrderLike {
+  id?: string;
   total: number;
   estado: string;
   metodo_pago: string;
   tasa_bcv: number;
+  pago_anticipado?: boolean;
+  origen?: string;
+}
+
+// Una venta es caja cuando ya se entregó, se cobró anticipado o es de mostrador.
+function isCollectedOrder(o: OrderLike): boolean {
+  return (
+    o.estado === 'entregado' ||
+    o.pago_anticipado === true ||
+    o.origen === 'mostrador'
+  );
 }
 
 export interface PaymentLike {
@@ -57,6 +70,7 @@ export interface PaymentLike {
   monto: number;
   moneda: string;
   tasa_bcv: number;
+  order_id?: string | null;
 }
 
 export interface ExpenseLike {
@@ -67,6 +81,8 @@ export interface ExpenseLike {
 }
 
 // Arqueo por método de pago sobre pedidos + pagos extra.
+// Los pedidos fiados NO son caja: se cobran cuando se registran sus abonos.
+// Un pago atado a un pedido no fiado tampoco se suma dos veces.
 export function buildArqueo(
   orders: OrderLike[],
   payments: PaymentLike[],
@@ -81,11 +97,24 @@ export function buildArqueo(
     row.usdEq += usdEq(monto, moneda, tasa > 0 ? tasa : tasaBcv);
     map.set(metodo, row);
   };
+  const nonFiadoIds = new Set(
+    orders
+      .filter((o) => o.estado !== 'cancelado' && o.metodo_pago !== 'fiado')
+      .map((o) => o.id)
+      .filter((id): id is string => Boolean(id)),
+  );
   for (const o of orders) {
-    if (o.estado === 'cancelado') continue;
+    if (
+      o.estado === 'cancelado' ||
+      o.metodo_pago === 'fiado' ||
+      !isCollectedOrder(o)
+    ) {
+      continue;
+    }
     add(o.metodo_pago, o.total, 'VES', o.tasa_bcv);
   }
   for (const p of payments) {
+    if (p.order_id && nonFiadoIds.has(p.order_id)) continue;
     add(p.metodo, p.monto, p.moneda, p.tasa_bcv);
   }
   return Array.from(map.entries())
@@ -102,6 +131,7 @@ export interface Kpis {
   pedidos: number;
   vendido: number;
   cobrado: number;
+  fiado: number;
   gastosOperativos: number;
   retiros: number;
   utilidad: number;
@@ -110,14 +140,38 @@ export interface Kpis {
 }
 
 // Utilidad = cobrado − gastos operativos. Retiros mueven caja, no utilidad.
+// Cobrado = ventas de contado (no fiadas) + abonos de fiados.
+// Los pedidos fiados se reconocen como vendido, pero no como caja hasta cobrarse.
 export function buildKpis(
   orders: OrderLike[],
-  paymentsTotal: number,
+  payments: PaymentLike[],
   expenses: ExpenseLike[],
   tasaBcv: number,
 ): Kpis {
   const valid = orders.filter((o) => o.estado !== 'cancelado');
   const vendido = valid.reduce((s, o) => s + toNum(o.total), 0);
+  const fiado = valid
+    .filter((o) => o.metodo_pago === 'fiado')
+    .reduce((s, o) => s + toNum(o.total), 0);
+  const contado = valid
+    .filter((o) => o.metodo_pago !== 'fiado' && isCollectedOrder(o))
+    .reduce((s, o) => s + toNum(o.total), 0);
+
+  // Un pago puede ser un abono de un fiado de otro día: se cuenta.
+  // Si está atado a un pedido no fiado del período, ya está en `contado`.
+  const nonFiadoIds = new Set(
+    valid
+      .filter((o) => o.metodo_pago !== 'fiado')
+      .map((o) => o.id)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const abonos = payments
+    .filter((p) => !p.order_id || !nonFiadoIds.has(p.order_id))
+    .reduce(
+      (s, p) => s + usdEq(p.monto, p.moneda, p.tasa_bcv > 0 ? p.tasa_bcv : tasaBcv),
+      0,
+    );
+
   let gastosOperativos = 0;
   let retiros = 0;
   for (const g of expenses) {
@@ -125,12 +179,13 @@ export function buildKpis(
     if (g.tipo === 'retiro') retiros += eq;
     else gastosOperativos += eq;
   }
-  const cobrado = round2(paymentsTotal);
+  const cobrado = round2(contado + abonos);
   const utilidad = round2(cobrado - gastosOperativos);
   return {
     pedidos: valid.length,
     vendido: round2(vendido),
     cobrado,
+    fiado: round2(fiado),
     gastosOperativos: round2(gastosOperativos),
     retiros: round2(retiros),
     utilidad,
@@ -161,7 +216,7 @@ export function toCsv(rows: (string | number)[][]): string {
 }
 
 export function todayStr(d = new Date()): string {
-  return d.toISOString().slice(0, 10);
+  return todayInStoreTZ(d);
 }
 
 // Precio final con descuento (oferta). Base para carrito y totales.

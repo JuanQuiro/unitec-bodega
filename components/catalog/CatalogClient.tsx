@@ -205,6 +205,7 @@ export default function CatalogClient({
         zones={zones}
         storeName={store.nombre}
         storeWhatsapp={store.whatsapp}
+      soloRetiro={store.solo_retiro}
         onUpdateQuantity={updateQuantity}
         onRemove={removeFromCart}
         onSubmitOrder={submitOrder}

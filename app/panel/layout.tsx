@@ -6,6 +6,7 @@ import { getMyStore } from '@/utils/supabase/store';
 import { getPlanStatus } from '@/utils/subscription';
 import PanelSidebar from './PanelSidebar';
 import MobileNav from './MobileNav';
+import { QuickSaleButton } from '@/components/panel/QuickSaleButton';
 
 export default async function PanelLayout({
   children,
@@ -109,6 +110,7 @@ export default async function PanelLayout({
         {children}
       </main>
       <MobileNav role={role} unreadMessages={unreadMessages} />
+      {role !== 'repartidor' && <QuickSaleButton />}
     </div>
   );
 }

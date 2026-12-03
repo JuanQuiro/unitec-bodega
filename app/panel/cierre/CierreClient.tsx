@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { CashClosing } from '@/types/bodega';
-import { buildKpis, toNum } from '@/utils/accounting';
+import { CashClosing, Order, Payment } from '@/types/bodega';
+import { buildKpis } from '@/utils/accounting';
 import { formatPrice, formatDateShort } from '@/utils/format';
 import { Button } from '@/components/ui/Button/Button';
 import { Input } from '@/components/ui/Input/Input';
@@ -11,8 +11,11 @@ import { createClient } from '@/utils/supabase/client';
 interface CierreClientProps {
   storeId: string;
   today: string;
-  orders: { total: number; estado: string; metodo_pago: string; tasa_bcv: number }[];
-  payments: { metodo: string; monto: number; moneda: string; tasa_bcv: number }[];
+  orders: Order[];
+  payments: Pick<
+    Payment,
+    'order_id' | 'metodo' | 'monto' | 'moneda' | 'tasa_bcv'
+  >[];
   expenses: { monto: number; moneda: string; tipo: string; tasa_bcv: number }[];
   closings: CashClosing[];
 }
@@ -31,8 +34,7 @@ export default function CierreClient({
   const [notas, setNotas] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const paymentsTotal = payments.reduce((s, p) => s + toNum(p.monto), 0);
-  const kpis = buildKpis(orders, paymentsTotal, expenses, 0);
+  const kpis = buildKpis(orders, payments, expenses, 0);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,10 +64,11 @@ export default function CierreClient({
     <div>
       <h2 className="mb-6 text-2xl font-bold">Cierre de caja</h2>
 
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
         {[
           { label: 'Vendido hoy', value: formatPrice(kpis.vendido) },
           { label: 'Cobrado hoy', value: formatPrice(kpis.cobrado) },
+          { label: 'Fiado hoy', value: formatPrice(kpis.fiado) },
           { label: 'Gastos hoy', value: formatPrice(kpis.gastosOperativos) },
           { label: 'Utilidad hoy', value: formatPrice(kpis.utilidad) },
         ].map((k) => (

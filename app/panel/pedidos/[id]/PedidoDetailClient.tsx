@@ -151,6 +151,9 @@ export default function PedidoDetailClient({
   const [flash, setFlash] = useState<string | null>(null);
 
   const isRetiro = order.tipo === 'retiro';
+  const esMostrador = order.origen === 'mostrador';
+  const esFiado = order.metodo_pago === 'fiado';
+  const hasPhone = order.cliente_telefono.replace(/\D/g, '').length >= 6;
   const orderNum = order.numero ? `#${order.numero}` : `#${order.id.slice(0, 6)}`;
 
   // Pasos de progreso
@@ -175,8 +178,12 @@ export default function PedidoDetailClient({
       ? -1
       : steps.findIndex((s) => s.key === order.estado);
 
-  const pagado = payments.reduce((s, p) => s + toNum(p.monto), 0);
-  const saldo = fiadoBalance(order.total, payments, order.tasa_bcv || storeTasa);
+  const pagado = esFiado
+    ? payments.reduce((s, p) => s + toNum(p.monto), 0)
+    : order.total;
+  const saldo = esFiado
+    ? fiadoBalance(order.total, payments, order.tasa_bcv || storeTasa)
+    : 0;
 
   const pickMetodo = (m: string) => {
     setMetodo(m);
@@ -499,17 +506,19 @@ export default function PedidoDetailClient({
         </Link>
 
         <div className="flex items-center gap-2">
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-green-300 bg-green-50 px-3.5 py-2 text-xs font-semibold text-green-700 hover:bg-green-100 transition-colors shadow-2xs"
-          >
-            <MessageCircle className="h-4 w-4 text-green-600" />
-            Notificar por WhatsApp
-          </a>
+          {!esMostrador && (
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-green-300 bg-green-50 px-3.5 py-2 text-xs font-semibold text-green-700 hover:bg-green-100 transition-colors shadow-2xs"
+            >
+              <MessageCircle className="h-4 w-4 text-green-600" />
+              Notificar por WhatsApp
+            </a>
+          )}
 
-          {order.chat_token && (
+          {!esMostrador && order.chat_token && (
             <button
               type="button"
               onClick={() => void copyTrackingLink()}
@@ -561,7 +570,12 @@ export default function PedidoDetailClient({
                 {orderNum}
               </span>
 
-              {isRetiro ? (
+              {esMostrador ? (
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
+                  <Store className="h-4 w-4" />
+                  Venta en mostrador
+                </span>
+              ) : isRetiro ? (
                 <span className="inline-flex items-center gap-1.5 rounded-md bg-purple-50 border border-purple-200 px-3 py-1 text-xs font-semibold text-purple-700">
                   <Store className="h-4 w-4" />
                   Retiro en Bodega
@@ -772,23 +786,27 @@ export default function PedidoDetailClient({
 
               <div>
                 <span className="text-xs text-gray-400">Teléfono</span>
-                <div className="flex items-center gap-2">
-                  <a
-                    href={`tel:${order.cliente_telefono}`}
-                    className="font-mono text-gray-900 hover:text-green-700 hover:underline"
-                  >
-                    {order.cliente_telefono}
-                  </a>
-                  <a
-                    href={`https://wa.me/${normalizeVePhone(order.cliente_telefono)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-green-600 hover:text-green-700 p-1"
-                    title="Chatear por WhatsApp"
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                  </a>
-                </div>
+                {hasPhone ? (
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={`tel:${order.cliente_telefono}`}
+                      className="font-mono text-gray-900 hover:text-green-700 hover:underline"
+                    >
+                      {order.cliente_telefono}
+                    </a>
+                    <a
+                      href={`https://wa.me/${normalizeVePhone(order.cliente_telefono)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-green-600 hover:text-green-700 p-1"
+                      title="Chatear por WhatsApp"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                    </a>
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-500">Sin teléfono (venta en mostrador)</p>
+                )}
               </div>
 
               {!isRetiro ? (
@@ -953,7 +971,16 @@ export default function PedidoDetailClient({
             />
           </div>
 
-          {canManagePayments && (
+          {canManagePayments && esMostrador && !esFiado && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900 shadow-xs print:hidden">
+              <p className="font-semibold">Venta cobrada</p>
+              <p className="mt-1 text-xs">
+                {metodoLabel(order.metodo_pago)} · {formatPrice(order.total)}
+              </p>
+            </div>
+          )}
+
+          {canManagePayments && esFiado && (
             <div className="rounded-xl border bg-white p-6 shadow-xs print:hidden">
               <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                 <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">

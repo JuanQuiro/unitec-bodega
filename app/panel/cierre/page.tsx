@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server';
 import { getUser } from '@/utils/supabase/queries';
 import { getMyStore } from '@/utils/supabase/store';
 import { CashClosing, Expense, Order, Payment } from '@/types/bodega';
+import { todayInStoreTZ, storeDayStart } from '@/utils/format';
 import CierreClient from './CierreClient';
 
 export default async function CierrePage() {
@@ -15,7 +16,8 @@ export default async function CierrePage() {
   if (mine.role !== 'owner') redirect('/panel');
   const { store } = mine;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInStoreTZ();
+  const dayStart = storeDayStart(today);
 
   const [{ data: ordersData }, { data: paymentsData }, { data: expensesData }, { data: closingsData }] =
     await Promise.all([
@@ -23,17 +25,17 @@ export default async function CierrePage() {
         .from('orders')
         .select('*')
         .eq('store_id', store.id)
-        .gte('created_at', `${today}T00:00:00`),
+        .gte('created_at', dayStart),
       supabase
         .from('bodega_payments')
         .select('*')
         .eq('store_id', store.id)
-        .gte('created_at', `${today}T00:00:00`),
+        .gte('created_at', dayStart),
       supabase
         .from('bodega_expenses')
         .select('*')
         .eq('store_id', store.id)
-        .gte('created_at', `${today}T00:00:00`),
+        .gte('created_at', dayStart),
       supabase
         .from('bodega_cash_closings')
         .select('*')

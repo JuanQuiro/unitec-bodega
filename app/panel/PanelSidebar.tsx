@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Package, ShoppingCart, MapPin, Store, LogOut, Calculator, HandCoins, Receipt, Lock, Users } from 'lucide-react';
+import { Package, ShoppingCart, MapPin, Store, LogOut, Calculator, HandCoins, Receipt, Lock, Users, PlusCircle } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { useRouter } from 'next/navigation';
 import type { MemberRole } from '@/types/bodega';
 
 const navItems = [
+  { href: '/panel/venta', label: 'Venta rápida', icon: PlusCircle },
   { href: '/panel', label: 'Pedidos', icon: ShoppingCart },
   { href: '/panel/productos', label: 'Productos', icon: Package },
   { href: '/panel/contable', label: 'Contable', icon: Calculator },
@@ -19,7 +20,7 @@ const navItems = [
   { href: '/panel/tienda', label: 'Mi Tienda', icon: Store },
 ];
 
-const EMPLEADO_HREFS = ['/panel', '/panel/productos'];
+const EMPLEADO_HREFS = ['/panel/venta', '/panel', '/panel/productos'];
 
 export default function PanelSidebar({
   role = 'owner',

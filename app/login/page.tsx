@@ -16,6 +16,8 @@ export default function LoginPage() {
   const [showRegister, setShowRegister] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [fullName, setFullName] = useState('');
   const router = useRouter();
 
@@ -45,6 +47,31 @@ export default function LoginPage() {
 
     router.push(nextPath());
     router.refresh();
+  };
+
+  const handleReset = async () => {
+    setResetMessage(null);
+    setError(null);
+    if (!email.trim()) {
+      setError('Escribí tu email para enviarte el enlace de recuperación.');
+      return;
+    }
+    setResetLoading(true);
+    const supabase = createClient();
+    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+      '/auth/update-password',
+    )}`;
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo,
+    });
+    if (error) {
+      setError(error.message);
+    } else {
+      setResetMessage(
+        'Te enviamos un correo con el enlace para crear una contraseña nueva.',
+      );
+    }
+    setResetLoading(false);
   };
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -141,6 +168,25 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+
+            {!showRegister && (
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  disabled={resetLoading}
+                  className="text-xs font-medium text-green-700 hover:underline disabled:opacity-50"
+                >
+                  {resetLoading ? 'Enviando...' : '¿Olvidaste tu contraseña?'}
+                </button>
+              </div>
+            )}
+
+            {resetMessage && (
+              <p className="rounded-lg border border-green-200 bg-green-50 p-2 text-xs text-green-800">
+                {resetMessage}
+              </p>
+            )}
 
             {showRegister && (
               <label className="flex items-start gap-2 text-sm text-gray-600">

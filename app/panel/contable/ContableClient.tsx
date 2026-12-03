@@ -53,8 +53,7 @@ export default function ContableClient({
   to,
   tasa,
 }: ContableClientProps) {
-  const paymentsTotal = payments.reduce((s, p) => s + toNum(p.monto), 0);
-  const kpis = buildKpis(orders, paymentsTotal, expenses, tasa);
+  const kpis = buildKpis(orders, payments, expenses, tasa);
   const arqueo = buildArqueo(orders, payments, tasa);
 
   // Ventas y gastos por día + ventas por categoría + top productos
@@ -86,11 +85,13 @@ export default function ContableClient({
   for (const o of orders) {
     if (o.estado === 'cancelado') continue;
     for (const it of o.items || []) {
-      const cat = catOf.get(it.product_id) || 'otros';
+      const pid = it.product_id;
+      const cat = (pid ? catOf.get(pid) : undefined) || 'otros';
       byCategory.set(cat, (byCategory.get(cat) || 0) + toNum(it.subtotal));
-      const prev = byProduct.get(it.product_id) || { nombre: it.nombre, total: 0 };
+      const key = pid || `libre:${it.nombre}`;
+      const prev = byProduct.get(key) || { nombre: it.nombre, total: 0 };
       prev.total += toNum(it.subtotal);
-      byProduct.set(it.product_id, prev);
+      byProduct.set(key, prev);
     }
   }
   const catData = Array.from(byCategory.entries())
@@ -154,6 +155,7 @@ export default function ContableClient({
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
         <KpiCard label="Vendido" value={formatPrice(kpis.vendido)} />
         <KpiCard label="Cobrado" value={formatPrice(kpis.cobrado)} accent="text-green-700" />
+        <KpiCard label="Fiado del período" value={formatPrice(kpis.fiado)} accent="text-amber-600" />
         <KpiCard label="Gastos operativos" value={formatPrice(kpis.gastosOperativos)} accent="text-red-600" />
         <KpiCard
           label={`Utilidad (${kpis.margenPct}%)`}

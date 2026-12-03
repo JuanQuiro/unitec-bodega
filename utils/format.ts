@@ -6,6 +6,25 @@
  */
 export const STORE_TIME_ZONE = 'America/Caracas';
 
+// Fecha YYYY-MM-DD en la zona de la tienda (no en UTC del servidor).
+export function todayInStoreTZ(date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: STORE_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+// Venezuela no tiene horario de verano: UTC-04:00 todo el año.
+export function storeDayStart(date: string): string {
+  return `${date}T00:00:00-04:00`;
+}
+
+export function storeDayEnd(date: string): string {
+  return `${date}T23:59:59.999-04:00`;
+}
+
 export function formatPrice(price: number): string {
   return `Bs. ${price.toFixed(2)}`;
 }

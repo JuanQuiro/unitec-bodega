@@ -766,6 +766,8 @@ export default function OrdersClient({
         <div className="space-y-4">
           {filteredOrders.map((order) => {
             const isRetiro = order.tipo === 'retiro';
+            const isMostrador = order.origen === 'mostrador';
+            const hasPhone = order.cliente_telefono.replace(/\D/g, '').length >= 6;
             const action = getNextAction(order);
             const steps = getSteps(order);
             const currentStepIdx = getStepIndex(order, steps);
@@ -781,8 +783,9 @@ export default function OrdersClient({
 
             // Detección de datos de prueba
             const isDummyData =
-              order.cliente_nombre.trim().length <= 1 ||
-              order.cliente_telefono.trim().length <= 1;
+              !isMostrador &&
+              (order.cliente_nombre.trim().length <= 1 ||
+                order.cliente_telefono.trim().length <= 1);
 
             const waStatusUrl = buildStatusWhatsAppUrl({
               phone: order.cliente_telefono,
@@ -814,8 +817,13 @@ export default function OrdersClient({
                       {orderNum}
                     </span>
 
-                    {/* Badge Canal: Delivery o Retiro */}
-                    {isRetiro ? (
+                    {/* Badge Canal: Mostrador, Delivery o Retiro */}
+                    {isMostrador ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                        <Store className="h-3 w-3" />
+                        Mostrador
+                      </span>
+                    ) : isRetiro ? (
                       <span className="inline-flex items-center gap-1 rounded-md bg-purple-100 border border-purple-200 px-2.5 py-0.5 text-xs font-semibold text-purple-800">
                         <Store className="h-3 w-3" />
                         Retiro en Tienda
@@ -965,37 +973,44 @@ export default function OrdersClient({
                     </div>
 
                     {/* Teléfono con botones directos de acción: Llamar y WhatsApp */}
-                    <div className="flex items-center gap-2">
-                      <Phone className="h-4 w-4 text-gray-600" />
-                      <a
-                        href={`tel:${order.cliente_telefono}`}
-                        className="font-mono text-xs font-semibold text-gray-800 hover:underline hover:text-green-700"
-                      >
-                        {order.cliente_telefono}
-                      </a>
-
-                      <div className="inline-flex items-center gap-1 ml-1">
+                    {hasPhone ? (
+                      <div className="flex items-center gap-2">
+                        <Phone className="h-4 w-4 text-gray-600" />
                         <a
                           href={`tel:${order.cliente_telefono}`}
-                          className="rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-100 transition-colors"
-                          title="Llamar al cliente"
+                          className="font-mono text-xs font-semibold text-gray-800 hover:underline hover:text-green-700"
                         >
-                          Llamar
+                          {order.cliente_telefono}
                         </a>
-                        <a
-                          href={`https://wa.me/${normalizeVePhone(order.cliente_telefono)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md border border-green-200 bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700 hover:bg-green-100 transition-colors"
-                          title="Abrir chat en WhatsApp"
-                        >
-                          <MessageCircle className="h-3 w-3 text-green-600" />
-                          Chat
-                        </a>
-                      </div>
-                    </div>
 
-                    {!isRetiro && (
+                        <div className="inline-flex items-center gap-1 ml-1">
+                          <a
+                            href={`tel:${order.cliente_telefono}`}
+                            className="rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+                            title="Llamar al cliente"
+                          >
+                            Llamar
+                          </a>
+                          <a
+                            href={`https://wa.me/${normalizeVePhone(order.cliente_telefono)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-green-200 bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700 hover:bg-green-100 transition-colors"
+                            title="Abrir chat en WhatsApp"
+                          >
+                            <MessageCircle className="h-3 w-3 text-green-600" />
+                            Chat
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs text-gray-500">
+                        <Phone className="h-4 w-4 text-gray-400" />
+                        Sin teléfono (venta en mostrador)
+                      </div>
+                    )}
+
+                    {!isRetiro && !isMostrador && (
                       <div className="flex items-start gap-2 text-gray-700">
                         <MapPin className="h-4 w-4 text-gray-600 shrink-0 mt-0.5" />
                         <div>

@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import { createClient } from '@/utils/supabase/server';
 import { getUser } from '@/utils/supabase/queries';
 import { toCsv, todayStr, toNum } from '@/utils/accounting';
+import { STORE_TIME_ZONE } from '@/utils/format';
 
 // GET /api/export/ventas?store_id=...&from=YYYY-MM-DD&to=YYYY-MM-DD&format=xlsx|csv
 export async function GET(request: Request) {
@@ -56,8 +57,8 @@ export async function GET(request: Request) {
     .from('orders')
     .select('id,cliente_nombre,cliente_telefono,total,estado,metodo_pago,created_at')
     .eq('store_id', storeId)
-    .gte('created_at', `${from}T00:00:00`)
-    .lte('created_at', `${to}T23:59:59`)
+    .gte('created_at', `${from}T00:00:00-04:00`)
+    .lte('created_at', `${to}T23:59:59.999-04:00`)
     .order('created_at', { ascending: false });
   const orders = (ordersData || []) as {
     id: string;
@@ -71,7 +72,9 @@ export async function GET(request: Request) {
 
   const rows = orders.map((o) => [
     o.id.slice(0, 8),
-    new Date(o.created_at).toLocaleString('es-VE'),
+    new Date(o.created_at).toLocaleString('es-VE', {
+      timeZone: STORE_TIME_ZONE,
+    }),
     o.cliente_nombre,
     o.cliente_telefono,
     o.metodo_pago,

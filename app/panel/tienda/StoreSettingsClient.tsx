@@ -17,6 +17,7 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
   const [nombre, setNombre] = useState<string>(store.nombre);
   const [whatsapp, setWhatsapp] = useState<string>(store.whatsapp);
   const [direccion, setDireccion] = useState<string>(store.direccion ?? '');
+  const [soloRetiro, setSoloRetiro] = useState<boolean>(store.solo_retiro ?? false);
   const [tasa, setTasa] = useState<string>(store.tasa_bcv ? String(store.tasa_bcv) : '');
   const [logoUrl, setLogoUrl] = useState<string>(store.logo_url ?? '');
   const [saving, setSaving] = useState(false);
@@ -52,6 +53,7 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
           nombre,
           whatsapp,
           direccion,
+          solo_retiro: soloRetiro,
           tasa_bcv: tasa ? parseFloat(tasa) : 0,
           logo_url: logoUrl || null,
         })
@@ -103,9 +105,25 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
               <Input
                 value={direccion}
                 onChange={(e) => setDireccion(e.target.value)}
-                placeholder="Dirección de la bodega"
+                placeholder="Dirección del local o stand"
               />
             </div>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+              <input
+                type="checkbox"
+                checked={soloRetiro}
+                onChange={(e) => setSoloRetiro(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300"
+              />
+              <span className="text-sm text-gray-700">
+                <strong className="text-gray-900">Solo mostrador / retiro (sin delivery)</strong>
+                <span className="mt-0.5 block text-xs text-gray-500">
+                  El catálogo deja de ofrecer envío a domicilio y el servidor
+                  rechaza pedidos con delivery. Ideal para un stand de comida.
+                </span>
+              </span>
+            </label>
 
             <div>
               <label className="mb-1 block text-sm font-medium">Tasa Bs./USD (para equivalencias)</label>

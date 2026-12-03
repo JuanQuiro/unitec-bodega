@@ -805,6 +805,150 @@ set request.jwt.claim.sub = '$EMPLOYEE';
 set request.jwt.claim.role = 'authenticated';
 select public.revertir_estado_pedido('$ORDER9', 'pendiente', '');"
 
+echo "== 21. Venta de mostrador (POS) =="
+sql "update public.products set stock = 20 where id in ('$HARINA', '$CAFE');"
+
+VENTA1=$(sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claims = '{\"email\":\"empleado@test.com\"}';
+select id || '|' || total || '|' || estado || '|' || origen || '|' || tipo || '|' || pago_anticipado || '|' || numero
+  from public.crear_venta_mostrador(
+    '$STORE_A',
+    '[{\"product_id\":\"$HARINA\",\"cantidad\":2},{\"product_id\":\"$CAFE\",\"cantidad\":1}]'::jsonb,
+    '', '', 'efectivo', 'venta de prueba', true
+  );")
+VENTA1_ID=${VENTA1%%|*}
+V1=${VENTA1#*|}; VENTA1_TOTAL=${V1%%|*}
+V1=${V1#*|}; VENTA1_ESTADO=${V1%%|*}
+V1=${V1#*|}; VENTA1_ORIGEN=${V1%%|*}
+V1=${V1#*|}; VENTA1_TIPO=${V1%%|*}
+V1=${V1#*|}; VENTA1_PAGADO=${V1%%|*}
+VENTA1_NUM=${V1##*|}
+check_eq "POS calcula total con oferta" "$VENTA1_TOTAL" "200.00"
+check_eq "POS queda entregado" "$VENTA1_ESTADO" "entregado"
+check_eq "POS origen mostrador" "$VENTA1_ORIGEN" "mostrador"
+check_eq "POS tipo retiro" "$VENTA1_TIPO" "retiro"
+check_eq "POS cobrado anticipado" "$VENTA1_PAGADO" "true"
+check_ne "POS asigna número humano" "$VENTA1_NUM" ""
+check_eq "POS descuenta stock harina" "$(sql "select stock from public.products where id='$HARINA'")" "18"
+check_eq "POS descuenta stock café" "$(sql "select stock from public.products where id='$CAFE'")" "19"
+check_eq "POS nombre por defecto" "$(sql "select cliente_nombre from public.orders where id='$VENTA1_ID'")" "Cliente mostrador"
+check_eq "POS evento con actor y origen" "$(sql "
+select coalesce(desde, 'null') || '>' || hasta || '|' || actor_nombre || '|' || (detalle->>'origen')
+  from public.order_events
+ where order_id='$VENTA1_ID'
+ order by created_at desc, id desc
+ limit 1;")" "null>entregado|Luis Empleado|mostrador"
+
+PAGOS_ANTES=$(sql "select count(*) from public.bodega_payments")
+VENTA2=$(sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claims = '{\"email\":\"empleado@test.com\"}';
+select id || '|' || total || '|' || metodo_pago || '|' || pago_anticipado || '|' || cliente_nombre || '|' || cliente_telefono
+  from public.crear_venta_mostrador(
+    '$STORE_A',
+    '[{\"nombre\":\"Combo del día\",\"precio\":150,\"cantidad\":2},{\"nombre\":\"Refresco\",\"precio\":50,\"cantidad\":1}]'::jsonb,
+    'Ana Cliente', '04141234567', 'fiado', 'crédito de prueba', true
+  );")
+VENTA2_ID=${VENTA2%%|*}
+V2=${VENTA2#*|}; VENTA2_TOTAL=${V2%%|*}
+V2=${V2#*|}; VENTA2_METODO=${V2%%|*}
+V2=${V2#*|}; VENTA2_PAGADO=${V2%%|*}
+V2=${V2#*|}; VENTA2_NOMBRE=${V2%%|*}
+VENTA2_TEL=${V2##*|}
+check_eq "POS líneas libres suman" "$VENTA2_TOTAL" "350.00"
+check_eq "POS fiado guarda método" "$VENTA2_METODO" "fiado"
+check_eq "POS fiado no está pagado" "$VENTA2_PAGADO" "false"
+check_eq "POS fiado guarda cliente" "$VENTA2_NOMBRE" "Ana Cliente"
+check_eq "POS fiado guarda teléfono" "$VENTA2_TEL" "04141234567"
+check_eq "POS fiado no inserta pago" "$(sql "select count(*) from public.bodega_payments")" "$PAGOS_ANTES"
+check_eq "POS línea libre sin producto" "$(sql "select coalesce(items->0->>'product_id', 'null') from public.orders where id='$VENTA2_ID'")" "null"
+check_eq "POS fiado suma stock intacto" "$(sql "select stock from public.products where id='$HARINA'")" "18"
+
+check_eq "POS venta anónima bloqueada" "$(sql "
+set role anon;
+set request.jwt.claim.sub = '';
+set request.jwt.claim.role = 'anon';
+select count(*) from public.crear_venta_mostrador(
+  '$STORE_A', '[{\"product_id\":\"$HARINA\",\"cantidad\":1}]'::jsonb,
+  '', '', 'efectivo', null, true
+);" 2>/dev/null || echo "ERROR")" "ERROR"
+
+check_fail "POS repartidor bloqueado" "
+set role authenticated;
+set request.jwt.claim.sub = '$DELIVERY';
+set request.jwt.claim.role = 'authenticated';
+select public.crear_venta_mostrador(
+  '$STORE_A', '[{\"product_id\":\"$HARINA\",\"cantidad\":1}]'::jsonb,
+  '', '', 'efectivo', null, true
+);"
+
+check_fail "POS sin items rechazado" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.crear_venta_mostrador(
+  '$STORE_A', '[]'::jsonb, '', '', 'efectivo', null, true
+);"
+
+check_fail "POS método inválido rechazado" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.crear_venta_mostrador(
+  '$STORE_A', '[{\"product_id\":\"$HARINA\",\"cantidad\":1}]'::jsonb,
+  '', '', 'bitcoin', null, true
+);"
+
+sql "update public.products set stock = 1 where id = '$HARINA';"
+check_fail "POS stock insuficiente rechazado" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.crear_venta_mostrador(
+  '$STORE_A', '[{\"product_id\":\"$HARINA\",\"cantidad\":2}]'::jsonb,
+  '', '', 'efectivo', null, true
+);"
+check_eq "POS rollback conserva stock" "$(sql "select stock from public.products where id='$HARINA'")" "1"
+
+VENTA3=$(sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select total || '|' || (select stock from public.products where id='$HARINA')
+  from public.crear_venta_mostrador(
+    '$STORE_A', '[{\"product_id\":\"$HARINA\",\"cantidad\":2}]'::jsonb,
+    '', '', 'efectivo', null, false
+  );")
+check_eq "POS sin control de stock vende igual" "$VENTA3" "20.00|1"
+
+check_eq "POS delivery bloqueado en modo stand" "$(sql "
+update public.stores set solo_retiro = true where id = '$STORE_A';
+set role anon;
+set request.jwt.claim.sub = '';
+set request.jwt.claim.role = 'anon';
+select count(*) from public.crear_pedido(
+  '$STORE_A', 'Cliente Stand', '04149999999', 'Calle 9, casa 9',
+  null, 'delivery', 'efectivo', null,
+  '[{\"product_id\":\"$HARINA\",\"cantidad\":1}]'::jsonb
+);" 2>/dev/null || echo "ERROR")" "ERROR"
+
+check_eq "POS retiro permitido en modo stand" "$(sql "
+set role anon;
+set request.jwt.claim.sub = '';
+set request.jwt.claim.role = 'anon';
+select tipo from public.crear_pedido(
+  '$STORE_A', 'Cliente Stand', '04149999999', 'Calle 9, casa 9',
+  null, 'retiro', 'efectivo', null,
+  '[{\"product_id\":\"$HARINA\",\"cantidad\":1}]'::jsonb
+);")" "retiro"
+
+sql "update public.stores set solo_retiro = false where id = '$STORE_A'; update public.products set stock = 20 where id = '$HARINA';"
+
 echo
 echo "RESULT: $PASS passed, $FAIL failed"
 if [[ $FAIL -gt 0 ]]; then

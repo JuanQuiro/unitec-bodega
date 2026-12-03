@@ -19,21 +19,26 @@ export default function OnboardingClient({ store, hasProducts, hasZones }: Onboa
   const [nombre, setNombre] = useState(store.nombre);
   const [whatsapp, setWhatsapp] = useState(store.whatsapp);
   const [direccion, setDireccion] = useState(store.direccion ?? '');
+  const [soloRetiro, setSoloRetiro] = useState(store.solo_retiro ?? false);
   const [zoneNombre, setZoneNombre] = useState('');
   const [zoneCosto, setZoneCosto] = useState('');
   const [zoneMinimo, setZoneMinimo] = useState('');
-  const [done, setDone] = useState({ datos: false, zona: hasZones, productos: hasProducts });
+  const [done, setDone] = useState({
+    datos: false,
+    zona: hasZones || (store.solo_retiro ?? false),
+    productos: hasProducts,
+  });
 
   const saveDatos = async (e: React.FormEvent) => {
     e.preventDefault();
     const supabase = createClient();
     const { error } = await supabase
       .from('stores')
-      .update({ nombre, whatsapp, direccion })
+      .update({ nombre, whatsapp, direccion, solo_retiro: soloRetiro })
       .eq('id', store.id);
     if (!error) {
-      setDone((d) => ({ ...d, datos: true }));
-      setStep(2);
+      setDone((d) => ({ ...d, datos: true, zona: soloRetiro ? true : d.zona }));
+      setStep(soloRetiro ? 3 : 2);
     }
   };
 
@@ -56,7 +61,7 @@ export default function OnboardingClient({ store, hasProducts, hasZones }: Onboa
 
   return (
     <div className="mx-auto max-w-2xl">
-      <h2 className="mb-2 text-2xl font-bold">Configurá tu bodega</h2>
+      <h2 className="mb-2 text-2xl font-bold">Configurá tu negocio</h2>
       <p className="mb-6 text-gray-600">Tres pasos y empezás a vender.</p>
 
       <div className="mb-6 flex gap-2">
@@ -77,7 +82,7 @@ export default function OnboardingClient({ store, hasProducts, hasZones }: Onboa
       {step === 1 && (
         <form onSubmit={saveDatos} className="space-y-4 rounded-lg border bg-white p-6 shadow-sm">
           <div>
-            <label className="mb-1 block text-sm font-medium">Nombre de la bodega</label>
+            <label className="mb-1 block text-sm font-medium">Nombre del negocio</label>
             <Input value={nombre} onChange={(e) => setNombre(e.target.value)} required />
           </div>
           <div>
@@ -86,8 +91,22 @@ export default function OnboardingClient({ store, hasProducts, hasZones }: Onboa
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium">Dirección</label>
-            <Input value={direccion} onChange={(e) => setDireccion(e.target.value)} placeholder="Dirección de referencia" />
+            <Input value={direccion} onChange={(e) => setDireccion(e.target.value)} placeholder="Dirección del local o stand" />
           </div>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+            <input
+              type="checkbox"
+              checked={soloRetiro}
+              onChange={(e) => setSoloRetiro(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-gray-300"
+            />
+            <span className="text-sm text-gray-700">
+              <strong className="text-gray-900">Vendo en mostrador / solo retiro</strong>
+              <span className="mt-0.5 block text-xs text-gray-500">
+                Sin delivery. Saltamos la zona de entrega.
+              </span>
+            </span>
+          </label>
           <Button type="submit" className="w-full">
             Guardar y seguir {done.datos && <Check className="ml-2 h-4 w-4" />}
           </Button>
@@ -114,11 +133,16 @@ export default function OnboardingClient({ store, hasProducts, hasZones }: Onboa
             <Button type="button" variant="outline" onClick={() => setStep(1)}>Atrás</Button>
             <Button type="submit" className="flex-1">Guardar zona y seguir</Button>
           </div>
-          {done.zona && (
-            <button type="button" onClick={() => setStep(3)} className="w-full text-center text-sm text-green-700 hover:underline">
-              Ya tengo zonas, saltar
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setDone((d) => ({ ...d, zona: true }));
+              setStep(3);
+            }}
+            className="w-full text-center text-sm text-gray-600 hover:text-green-700 hover:underline"
+          >
+            Saltar por ahora (no tengo zonas de delivery)
+          </button>
         </form>
       )}
 

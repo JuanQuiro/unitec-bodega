@@ -7,6 +7,7 @@ export interface Store {
   logo_url: string | null;
   direccion: string | null;
   activa: boolean;
+  solo_retiro: boolean;
   tasa_bcv: number;
   tasa_updated_at: string | null;
   created_at: string;
@@ -24,7 +25,16 @@ export interface Product {
   descripcion: string | null;
   costo: number;
   unidad: 'unidad' | 'kg' | 'detal' | 'bulto';
-  categoria: 'viveres' | 'lacteos' | 'embutidos' | 'limpieza' | 'bebidas' | 'snacks';
+  categoria:
+    | 'comidas'
+    | 'postres'
+    | 'combos'
+    | 'viveres'
+    | 'lacteos'
+    | 'embutidos'
+    | 'limpieza'
+    | 'bebidas'
+    | 'snacks';
   activo: boolean;
   created_at: string;
 }
@@ -48,7 +58,7 @@ export type OrderStatus =
   | 'cancelado';
 
 export interface OrderItem {
-  product_id: string;
+  product_id: string | null;
   nombre: string;
   cantidad: number;
   precio: number;
@@ -70,7 +80,7 @@ export interface Order {
   store_id: string;
   numero?: number | null;
   tipo?: 'delivery' | 'retiro';
-  origen?: 'catalogo' | 'panel';
+  origen?: 'catalogo' | 'panel' | 'mostrador';
   cliente_nombre: string;
   cliente_telefono: string;
   cliente_direccion: string;
@@ -118,6 +128,9 @@ export const ORDER_STATUSES: OrderStatus[] = [
 export const PRODUCT_UNITS = ['unidad', 'kg', 'detal', 'bulto'] as const;
 
 export const PRODUCT_CATEGORIES = [
+  'comidas',
+  'postres',
+  'combos',
   'viveres',
   'lacteos',
   'embutidos',
@@ -151,6 +164,23 @@ export interface Database {
           p_metodo_pago: string;
           p_notas: string | null;
           p_items: { product_id: string; cantidad: number }[];
+        };
+        Returns: Order;
+      };
+      crear_venta_mostrador: {
+        Args: {
+          p_store_id: string;
+          p_items: {
+            product_id?: string | null;
+            nombre?: string;
+            precio?: number;
+            cantidad: number;
+          }[];
+          p_cliente_nombre: string;
+          p_cliente_telefono: string;
+          p_metodo_pago: string;
+          p_notas: string | null;
+          p_controlar_stock: boolean;
         };
         Returns: Order;
       };

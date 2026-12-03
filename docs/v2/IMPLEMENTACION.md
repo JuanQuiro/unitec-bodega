@@ -49,6 +49,25 @@ este archivo describe lo que quedó implementado y cómo desplegarlo.
   - Registra un evento `estado` con `desde`, `hasta`, `motivo` y
     `detalle.reverso = true`.
 
+- `supabase/migrations/015_venta_mostrador.sql`
+  - `stores.solo_retiro`: modo stand; el trigger `orders_validar_solo_retiro`
+    rechaza pedidos con delivery y el catálogo oculta esa opción.
+  - `orders.origen = 'mostrador'` para separar ventas de catálogo, panel y POS.
+  - `crear_venta_mostrador(...)`: RPC atómica para vender en el mostrador.
+    Calcula precios con la tasa y el descuento del producto, descuenta stock
+    (opcional), deja el pedido `entregado` y registra el evento con el actor.
+    Acepta líneas libres (`nombre` + `precio`) para combos o platos no cargados.
+  - La venta fiada queda en `orders.metodo_pago = 'fiado'` y se cobra desde
+    Fiados; la venta de contado se reconoce como caja en Contable/Cierre.
+- `app/panel/venta/page.tsx` + `VentaClient.tsx`: POS mobile-first con búsqueda,
+  carrito, venta libre, fiado, control de stock, comprobante imprimible y
+  resumen de ventas del día.
+- `utils/accounting.ts`: arqueo y KPIs separan ventas de contado, fiados y
+  abonos; los pedidos fiados ya no se cuentan como efectivo hasta cobrarse.
+- `utils/format.ts`: fechas de caja en `America/Caracas` (`todayInStoreTZ`,
+  `storeDayStart`, `storeDayEnd`) para que el cierre diario no se corte a las
+  8:00 p.m.
+
 ### Checkout y seguimiento público
 
 - `components/catalog/CatalogClient.tsx` llama a `crear_pedido` y usa el total,

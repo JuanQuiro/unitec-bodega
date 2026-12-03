@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Package, ShoppingCart, Store, Calculator, HandCoins } from 'lucide-react';
+import { Package, ShoppingCart, Store, Calculator, HandCoins, PlusCircle } from 'lucide-react';
 import type { MemberRole } from '@/types/bodega';
 
 const navItems = [
+  { href: '/panel/venta', label: 'Vender', icon: PlusCircle },
   { href: '/panel', label: 'Pedidos', icon: ShoppingCart },
   { href: '/panel/productos', label: 'Productos', icon: Package },
   { href: '/panel/contable', label: 'Contable', icon: Calculator },
@@ -26,14 +27,20 @@ export default function MobileNav({
       ? navItems
       : role === 'repartidor'
       ? navItems.filter((i) => i.href === '/panel')
-      : navItems.filter((i) => ['/panel', '/panel/productos'].includes(i.href));
+      : navItems.filter((i) => ['/panel/venta', '/panel', '/panel/productos'].includes(i.href));
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 border-t bg-white md:hidden">
       <div
         className={`grid ${
-          items.length > 2
+          items.length >= 6
+            ? 'grid-cols-6'
+            : items.length === 5
             ? 'grid-cols-5'
+            : items.length === 4
+            ? 'grid-cols-4'
+            : items.length === 3
+            ? 'grid-cols-3'
             : items.length === 1
             ? 'grid-cols-1'
             : 'grid-cols-2'
