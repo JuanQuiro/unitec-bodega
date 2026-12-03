@@ -49,7 +49,7 @@ Todas las cuentas usan la misma contraseña para facilitar la presentación:
 1. **Entrar a Venta rápida:** [`/panel/venta`](https://unitec-bodega.vercel.app/panel/venta). También está en el menú lateral y en el botón flotante **Vender**.
 2. **Cobrar en el momento:** toca los productos del menú, ajusta cantidades y elige **Efectivo**, **Pago móvil**, **Zelle**, etc. El total se calcula en el servidor y el stock se descuenta al registrar.
 3. **Vender algo que no está cargado:** usa **Venta libre**, escribe el concepto y el precio. Ideal para combos o platos del día.
-4. **Fiar:** elige **Fiado**, carga nombre y teléfono del cliente. La venta aparece en **Fiados** para registrar el abono después.
+4. **Fiar con plazo e inicial:** elige **Fiado**, carga nombre y teléfono, elegí el plazo (7/15/30 días o fecha), y si el cliente adelanta algo, cargá el **inicial** en Bs. o USD. La venta aparece en **Fiados** con vencimiento, saldo y abonos.
 5. **Cerrar la venta:** al confirmar se abre el comprobante con número de venta, botón **Imprimir** y **WhatsApp** (si cargaste teléfono). La venta queda en el historial y en **Excel de hoy**.
 6. **Modo stand sin delivery:** en [`/panel/tienda`](https://unitec-bodega.vercel.app/panel/tienda), activá **Solo mostrador / retiro (sin delivery)**. El catálogo deja de ofrecer envío y el servidor rechaza pedidos de delivery.
 

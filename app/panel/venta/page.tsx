@@ -57,6 +57,7 @@ export default async function VentaPage() {
       storeId={store.id}
       storeName={store.nombre}
       storeTasa={Number(store.tasa_bcv || 0)}
+      storeFiadoPlazo={Number(store.fiado_plazo_dias || 7)}
       initialProducts={products}
       today={today}
       stats={stats}

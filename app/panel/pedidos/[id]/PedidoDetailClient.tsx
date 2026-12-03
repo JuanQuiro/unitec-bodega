@@ -14,11 +14,11 @@ import {
 } from '@/types/bodega';
 import OrderChat from '@/components/panel/OrderChat';
 import OrderPhotos from '@/components/panel/OrderPhotos';
-import { formatPrice, formatDate } from '@/utils/format';
+import { formatPrice, formatDate, formatDateOnly, todayInStoreTZ } from '@/utils/format';
 import {
   fiadoBalance,
   monedasForMethod,
-  toNum,
+  vesEq,
 } from '@/utils/accounting';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button/Button';
@@ -179,11 +179,24 @@ export default function PedidoDetailClient({
       : steps.findIndex((s) => s.key === order.estado);
 
   const pagado = esFiado
-    ? payments.reduce((s, p) => s + toNum(p.monto), 0)
+    ? payments.reduce(
+        (s, p) =>
+          s +
+          vesEq(
+            p.monto,
+            p.moneda,
+            p.tasa_bcv > 0 ? p.tasa_bcv : storeTasa,
+          ),
+        0,
+      )
     : order.total;
   const saldo = esFiado
     ? fiadoBalance(order.total, payments, order.tasa_bcv || storeTasa)
     : 0;
+  const fiadoVencido =
+    esFiado &&
+    Boolean(order.fiado_vencimiento) &&
+    String(order.fiado_vencimiento) < todayInStoreTZ();
 
   const pickMetodo = (m: string) => {
     setMetodo(m);
@@ -998,6 +1011,32 @@ export default function PedidoDetailClient({
                   </strong>
                 </div>
               </div>
+
+              {esFiado && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  <span>
+                    Vence:{' '}
+                    <strong>{formatDateOnly(order.fiado_vencimiento)}</strong>
+                  </span>
+                  {Number(order.fiado_inicial || 0) > 0 && (
+                    <span>
+                      Inicial:{' '}
+                      <strong>
+                        {formatPrice(Number(order.fiado_inicial || 0))}
+                      </strong>
+                    </span>
+                  )}
+                  <span>
+                    Saldo:{' '}
+                    <strong>{formatPrice(Math.max(0, saldo))}</strong>
+                  </span>
+                  {fiadoVencido && saldo > 0 && (
+                    <span className="rounded-md bg-rose-100 px-2 py-0.5 font-bold text-rose-700">
+                      Vencido
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Listado de Pagos */}
               <div className="my-4 space-y-2">

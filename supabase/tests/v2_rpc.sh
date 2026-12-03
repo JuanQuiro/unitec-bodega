@@ -949,6 +949,89 @@ select tipo from public.crear_pedido(
 
 sql "update public.stores set solo_retiro = false where id = '$STORE_A'; update public.products set stock = 20 where id = '$HARINA';"
 
+echo "== 22. Fiado: plazo, vencimiento e inicial =="
+check_eq "fiado viejo usa plazo de tienda" "$(sql "select coalesce(fiado_plazo_dias::text, 'null') || '|' || (fiado_vencimiento = current_date + 7)::text from public.orders where id='$VENTA2_ID'")" "7|true"
+check_eq "fiado viejo sin inicial" "$(sql "select fiado_inicial::text from public.orders where id='$VENTA2_ID'")" "0.00"
+
+F1=$(sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claims = '{\"email\":\"empleado@test.com\"}';
+select id || '|' || total || '|' || fiado_inicial || '|' || fiado_plazo_dias || '|' ||
+       (fiado_vencimiento = current_date + 15)::text || '|' || pago_anticipado
+  from public.crear_venta_mostrador(
+    '$STORE_A',
+    '[{\"nombre\":\"Cena navideña\",\"precio\":200,\"cantidad\":1}]'::jsonb,
+    'Cliente Inicial', '04141111111', 'fiado', 'inicial en Bs.', true,
+    15, null, 50, 'efectivo', 'VES', 'INI-1'
+  );")
+F1_ID=${F1%%|*}
+R=${F1#*|}; F1_TOTAL=${R%%|*}
+R=${R#*|}; F1_INICIAL=${R%%|*}
+R=${R#*|}; F1_PLAZO=${R%%|*}
+R=${R#*|}; F1_VENCE=${R%%|*}
+F1_PAGADO=${R##*|}
+check_eq "fiado total" "$F1_TOTAL" "200.00"
+check_eq "fiado inicial en Bs." "$F1_INICIAL" "50.00"
+check_eq "fiado plazo 15" "$F1_PLAZO" "15"
+check_eq "fiado vence en 15 días" "$F1_VENCE" "true"
+check_eq "fiado con saldo no está pagado" "$F1_PAGADO" "false"
+check_eq "fiado inserta pago inicial" "$(sql "select monto || '|' || moneda || '|' || metodo || '|' || referencia from public.bodega_payments where order_id='$F1_ID'")" "50.00|VES|efectivo|INI-1"
+check_eq "fiado saldo real" "$(sql "select (total - fiado_inicial)::text from public.orders where id='$F1_ID'")" "150.00"
+
+F2=$(sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+set request.jwt.claims = '{\"email\":\"empleado@test.com\"}';
+select id || '|' || total || '|' || fiado_inicial || '|' || (fiado_vencimiento = current_date + 3)::text
+  from public.crear_venta_mostrador(
+    '$STORE_A',
+    '[{\"nombre\":\"Cena USD\",\"precio\":200,\"cantidad\":1}]'::jsonb,
+    'Cliente USD', '04142222222', 'fiado', 'inicial USD', true,
+    null, current_date + 3, 1, 'zelle', 'USD', 'USD-1'
+  );")
+F2_ID=${F2%%|*}
+R=${F2#*|}; F2_TOTAL=${R%%|*}
+R=${R#*|}; F2_INICIAL=${R%%|*}
+F2_VENCE=${R##*|}
+check_eq "fiado inicial USD convertible" "$F2_TOTAL|$F2_INICIAL" "200.00|100.00"
+check_eq "fiado fecha personalizada" "$F2_VENCE" "true"
+check_eq "fiado pago USD original" "$(sql "select monto || '|' || moneda || '|' || metodo from public.bodega_payments where order_id='$F2_ID'")" "1.00|USD|zelle"
+
+check_fail "fiado rechaza inicial mayor al total" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.crear_venta_mostrador(
+  '$STORE_A', '[{\"nombre\":\"Cena\",\"precio\":100,\"cantidad\":1}]'::jsonb,
+  'Cliente', '04143333333', 'fiado', null, true,
+  7, null, 101, 'efectivo', 'VES', null
+);"
+
+check_fail "fiado rechaza método inicial fiado" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.crear_venta_mostrador(
+  '$STORE_A', '[{\"nombre\":\"Cena\",\"precio\":100,\"cantidad\":1}]'::jsonb,
+  'Cliente', '04144444444', 'fiado', null, true,
+  7, null, 10, 'fiado', 'VES', null
+);"
+
+check_fail "fiado rechaza vencimiento pasado" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.crear_venta_mostrador(
+  '$STORE_A', '[{\"nombre\":\"Cena\",\"precio\":100,\"cantidad\":1}]'::jsonb,
+  'Cliente', '04145555555', 'fiado', null, true,
+  null, current_date - 1, 0, null, 'VES', null
+);"
+
+check_eq "fiado viejo sin pago inicial" "$(sql "select count(*) from public.bodega_payments where order_id='$VENTA2_ID'")" "0"
+
 echo
 echo "RESULT: $PASS passed, $FAIL failed"
 if [[ $FAIL -gt 0 ]]; then

@@ -68,6 +68,18 @@ este archivo describe lo que quedó implementado y cómo desplegarlo.
   `storeDayStart`, `storeDayEnd`) para que el cierre diario no se corte a las
   8:00 p.m.
 
+- `supabase/migrations/016_fiado_plazos_inicial.sql`
+  - `orders.fiado_vencimiento`, `orders.fiado_plazo_dias` y
+    `orders.fiado_inicial`; `stores.fiado_plazo_dias` como plazo sugerido.
+  - `crear_venta_mostrador(...)` v2: acepta plazo, fecha de vencimiento,
+    inicial en Bs. o USD y método del inicial. El inicial se guarda como pago
+    real en `bodega_payments`; el saldo queda en el pedido fiado.
+  - Se conserva la firma anterior de 7 argumentos como wrapper compatible.
+  - `utils/accounting.ts` normaliza todo a Bs. (`vesEq`): KPIs, arqueo y saldo
+    de fiado ya no mezclan bolívares con dólares.
+  - `Fiados` muestra vencimiento, días restantes/vencidos, inicial, saldo y
+    abonos por moneda.
+
 ### Checkout y seguimiento público
 
 - `components/catalog/CatalogClient.tsx` llama a `crear_pedido` y usa el total,

@@ -18,6 +18,9 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
   const [whatsapp, setWhatsapp] = useState<string>(store.whatsapp);
   const [direccion, setDireccion] = useState<string>(store.direccion ?? '');
   const [soloRetiro, setSoloRetiro] = useState<boolean>(store.solo_retiro ?? false);
+  const [fiadoPlazo, setFiadoPlazo] = useState<string>(
+    String(store.fiado_plazo_dias || 7),
+  );
   const [tasa, setTasa] = useState<string>(store.tasa_bcv ? String(store.tasa_bcv) : '');
   const [logoUrl, setLogoUrl] = useState<string>(store.logo_url ?? '');
   const [saving, setSaving] = useState(false);
@@ -54,6 +57,7 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
           whatsapp,
           direccion,
           solo_retiro: soloRetiro,
+          fiado_plazo_dias: Number(fiadoPlazo) || 7,
           tasa_bcv: tasa ? parseFloat(tasa) : 0,
           logo_url: logoUrl || null,
         })
@@ -124,6 +128,26 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
                 </span>
               </span>
             </label>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                Plazo de fiado por defecto
+              </label>
+              <select
+                value={fiadoPlazo}
+                onChange={(e) => setFiadoPlazo(e.target.value)}
+                className="h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm sm:w-48"
+              >
+                {[7, 15, 30, 45, 60].map((dias) => (
+                  <option key={dias} value={dias}>
+                    {dias} días
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-gray-500">
+                Se usa como vencimiento sugerido al fiar en Venta rápida.
+              </p>
+            </div>
 
             <div>
               <label className="mb-1 block text-sm font-medium">Tasa Bs./USD (para equivalencias)</label>

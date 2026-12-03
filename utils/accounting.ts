@@ -39,6 +39,13 @@ export function usdEq(monto: number, moneda: string, tasaBcv: number): number {
   return tasaBcv > 0 ? toNum(monto) / tasaBcv : 0;
 }
 
+// Convierte un monto a bolívares con la tasa del día (los totales de pedidos
+// están en Bs.). Es la unidad base de los KPIs y del arqueo.
+export function vesEq(monto: number, moneda: string, tasaBcv: number): number {
+  if (moneda === 'USD') return toNum(monto) * toNum(tasaBcv);
+  return toNum(monto);
+}
+
 export interface ArqueoRow {
   metodo: string;
   count: number;
@@ -92,9 +99,11 @@ export function buildArqueo(
   const add = (metodoRaw: unknown, monto: number, moneda: string, tasa: number) => {
     const metodo = normalizeMethod(metodoRaw);
     const row = map.get(metodo) || { count: 0, total: 0, usdEq: 0 };
+    const effectiveTasa = tasa > 0 ? tasa : tasaBcv;
+    const montoVes = vesEq(monto, moneda, effectiveTasa);
     row.count += 1;
-    row.total += toNum(monto);
-    row.usdEq += usdEq(monto, moneda, tasa > 0 ? tasa : tasaBcv);
+    row.total += montoVes;
+    row.usdEq += effectiveTasa > 0 ? montoVes / effectiveTasa : 0;
     map.set(metodo, row);
   };
   const nonFiadoIds = new Set(
@@ -168,14 +177,15 @@ export function buildKpis(
   const abonos = payments
     .filter((p) => !p.order_id || !nonFiadoIds.has(p.order_id))
     .reduce(
-      (s, p) => s + usdEq(p.monto, p.moneda, p.tasa_bcv > 0 ? p.tasa_bcv : tasaBcv),
+      (s, p) =>
+        s + vesEq(p.monto, p.moneda, p.tasa_bcv > 0 ? p.tasa_bcv : tasaBcv),
       0,
     );
 
   let gastosOperativos = 0;
   let retiros = 0;
   for (const g of expenses) {
-    const eq = usdEq(g.monto, g.moneda, tasaBcv);
+    const eq = vesEq(g.monto, g.moneda, tasaBcv);
     if (g.tipo === 'retiro') retiros += eq;
     else gastosOperativos += eq;
   }
@@ -201,7 +211,8 @@ export function fiadoBalance(
   tasaBcv: number,
 ): number {
   const pagado = payments.reduce(
-    (s, p) => s + usdEq(p.monto, p.moneda, p.tasa_bcv > 0 ? p.tasa_bcv : tasaBcv),
+    (s, p) =>
+      s + vesEq(p.monto, p.moneda, p.tasa_bcv > 0 ? p.tasa_bcv : tasaBcv),
     0,
   );
   return round2(toNum(orderTotal) - pagado);

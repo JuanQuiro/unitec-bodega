@@ -41,6 +41,13 @@ export function formatDate(dateString: string): string {
   });
 }
 
+// Fecha sin hora para columnas date (YYYY-MM-DD), sin corrimiento de zona.
+export function formatDateOnly(date: string | null | undefined): string {
+  if (!date) return '—';
+  const [y, m, d] = date.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
 export function formatDateShort(dateString: string): string {
   const date = new Date(dateString);
   return date.toLocaleDateString('es-VE', {

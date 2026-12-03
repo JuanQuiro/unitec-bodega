@@ -10,7 +10,7 @@ import {
   PaymentMethod,
   MemberRole,
 } from '@/types/bodega';
-import { formatPrice, formatRelativeTime } from '@/utils/format';
+import { formatPrice, formatDateOnly, formatRelativeTime } from '@/utils/format';
 import { metodoLabel, buildWhatsAppUrl } from '@/utils/whatsapp';
 import { precioVenta } from '@/utils/accounting';
 import { createClient } from '@/utils/supabase/client';
@@ -55,6 +55,7 @@ interface VentaClientProps {
   storeId: string;
   storeName: string;
   storeTasa: number;
+  storeFiadoPlazo: number;
   initialProducts: Product[];
   today: string;
   stats: TodayStats;
@@ -71,10 +72,17 @@ function moneyUsd(amount: number, tasa: number): string | null {
   return `$${(amount / tasa).toFixed(2)}`;
 }
 
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+
 export default function VentaClient({
   storeId,
   storeName,
   storeTasa,
+  storeFiadoPlazo,
   initialProducts,
   today,
   stats,
@@ -95,6 +103,14 @@ export default function VentaClient({
   const [notas, setNotas] = useState('');
   const [controlarStock, setControlarStock] = useState(true);
 
+  const [fiadoPlazo, setFiadoPlazo] = useState<string>(
+    String(storeFiadoPlazo || 7),
+  );
+  const [fiadoVencimiento, setFiadoVencimiento] = useState('');
+  const [abonoInicial, setAbonoInicial] = useState('');
+  const [monedaInicial, setMonedaInicial] = useState<'VES' | 'USD'>('VES');
+  const [metodoInicial, setMetodoInicial] = useState('efectivo');
+
   const [customNombre, setCustomNombre] = useState('');
   const [customPrecio, setCustomPrecio] = useState('');
   const [customError, setCustomError] = useState<string | null>(null);
@@ -108,6 +124,26 @@ export default function VentaClient({
   const total = lines.reduce((s, l) => s + l.precio * l.cantidad, 0);
   const itemCount = lines.reduce((s, l) => s + l.cantidad, 0);
   const totalUsd = moneyUsd(total, storeTasa);
+
+  const inicialNum = Math.max(0, Number(abonoInicial) || 0);
+  const inicialVes =
+    monedaInicial === 'USD' ? inicialNum * storeTasa : inicialNum;
+  const saldoFiado = Math.max(0, total - inicialVes);
+  const plazoOptions = useMemo(
+    () =>
+      Array.from(
+        new Set([storeFiadoPlazo || 7, 7, 15, 30, 45, 60]),
+      ).sort((a, b) => a - b),
+    [storeFiadoPlazo],
+  );
+  const vencimiento =
+    fiadoVencimiento ||
+    addDays(
+      today,
+      fiadoPlazo === 'custom'
+        ? storeFiadoPlazo || 7
+        : Number(fiadoPlazo) || storeFiadoPlazo || 7,
+    );
 
   const categories = useMemo(
     () =>
@@ -217,6 +253,11 @@ export default function VentaClient({
     setError(null);
     setCustomError(null);
     setMetodoPago('efectivo');
+    setAbonoInicial('');
+    setMonedaInicial('VES');
+    setMetodoInicial('efectivo');
+    setFiadoVencimiento('');
+    setFiadoPlazo(String(storeFiadoPlazo || 7));
     setTicket(null);
     setMobileCartOpen(false);
     requestAnimationFrame(() => searchRef.current?.focus());
@@ -241,6 +282,20 @@ export default function VentaClient({
         setError('Para fiar, escribí un teléfono de al menos 10 dígitos.');
         return;
       }
+      if (inicialNum > 0) {
+        if (monedaInicial === 'USD' && storeTasa <= 0) {
+          setError('Configurá la tasa Bs./USD para cobrar un inicial en dólares.');
+          return;
+        }
+        if (inicialVes > total) {
+          setError('El pago inicial no puede superar el total de la venta.');
+          return;
+        }
+      }
+      if (fiadoPlazo === 'custom' && !fiadoVencimiento) {
+        setError('Elegí la fecha de vencimiento del fiado.');
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -262,6 +317,14 @@ export default function VentaClient({
         p_metodo_pago: metodoPago,
         p_notas: notas || null,
         p_controlar_stock: controlarStock,
+        p_fiado_plazo_dias:
+          esFiado && fiadoPlazo !== 'custom' ? Number(fiadoPlazo) : null,
+        p_fiado_vencimiento:
+          esFiado && fiadoPlazo === 'custom' ? fiadoVencimiento : null,
+        p_abono_inicial: esFiado ? inicialNum : 0,
+        p_metodo_abono: esFiado && inicialNum > 0 ? metodoInicial : null,
+        p_moneda_abono: monedaInicial,
+        p_referencia_abono: null,
       } as never,
     );
 
@@ -304,6 +367,11 @@ export default function VentaClient({
     setClienteTelefono('');
     setNotas('');
     setMetodoPago('efectivo');
+    setAbonoInicial('');
+    setMonedaInicial('VES');
+    setMetodoInicial('efectivo');
+    setFiadoVencimiento('');
+    setFiadoPlazo(String(storeFiadoPlazo || 7));
     setCustomNombre('');
     setCustomPrecio('');
     setMobileCartOpen(false);
@@ -319,15 +387,22 @@ export default function VentaClient({
       )
       .join('\n');
     const ref = order.numero ? `#${order.numero}` : order.id.slice(0, 8);
+    const totalOrder = Number(order.total || 0);
+    const initial = Number(order.fiado_inicial || 0);
+    const balance = Math.max(0, totalOrder - initial);
     return [
       `*${storeName}*`,
       `Venta ${ref}`,
       '',
       rows,
       '',
-      `*Total: ${formatPrice(Number(order.total || 0))}*`,
+      `*Total: ${formatPrice(totalOrder)}*`,
       `Pago: ${metodoLabel(order.metodo_pago)}`,
-      order.metodo_pago === 'fiado' ? 'Quedó registrado como fiado.' : 'Pagado.',
+      order.metodo_pago === 'fiado'
+        ? initial > 0
+          ? `Inicial: ${formatPrice(initial)} · Saldo: ${formatPrice(balance)} · Vence: ${formatDateOnly(order.fiado_vencimiento)}`
+          : `Quedó a crédito · Saldo: ${formatPrice(balance)} · Vence: ${formatDateOnly(order.fiado_vencimiento)}`
+        : 'Pagado.',
     ].join('\n');
   };
 
@@ -490,12 +565,118 @@ export default function VentaClient({
           <option value="fiado">Fiado (queda a crédito)</option>
         </select>
         {esFiado && (
-          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
             <p className="font-semibold">Venta a crédito</p>
-            <p className="mt-0.5">
-              Queda registrada en Fiados por {formatPrice(total)}. Después podés
-              registrar el abono desde ahí.
-            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-amber-800">
+                  Plazo
+                </label>
+                <select
+                  value={fiadoPlazo}
+                  onChange={(e) => {
+                    setFiadoPlazo(e.target.value);
+                    if (e.target.value !== 'custom') setFiadoVencimiento('');
+                  }}
+                  className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
+                >
+                  {plazoOptions.map((dias) => (
+                    <option key={dias} value={dias}>
+                      {dias} días
+                    </option>
+                  ))}
+                  <option value="custom">Fecha personalizada</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-amber-800">
+                  Vence
+                </label>
+                {fiadoPlazo === 'custom' ? (
+                  <input
+                    type="date"
+                    min={today}
+                    value={fiadoVencimiento || vencimiento}
+                    onChange={(e) => setFiadoVencimiento(e.target.value)}
+                    className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
+                  />
+                ) : (
+                  <p className="flex h-9 items-center font-semibold text-amber-900">
+                    {formatDateOnly(vencimiento)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-amber-800">
+                  Inicial
+                </label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={abonoInicial}
+                  onChange={(e) => setAbonoInicial(e.target.value)}
+                  placeholder="0.00"
+                  className="h-9 border-amber-200 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-amber-800">
+                  Moneda
+                </label>
+                <select
+                  value={monedaInicial}
+                  onChange={(e) => setMonedaInicial(e.target.value as 'VES' | 'USD')}
+                  className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
+                >
+                  <option value="VES">Bs.</option>
+                  <option value="USD">USD ($)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-amber-800">
+                  Método
+                </label>
+                <select
+                  value={metodoInicial}
+                  onChange={(e) => setMetodoInicial(e.target.value)}
+                  className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
+                >
+                  {PAYMENT_OPTIONS.map((m) => (
+                    <option key={m} value={m}>
+                      {metodoLabel(m)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {inicialNum > 0 && (
+              <div className="mt-2 rounded-md border border-amber-200 bg-white/70 p-2">
+                {monedaInicial === 'USD' && (
+                  <p className="text-[11px] text-amber-800">
+                    Inicial: ${inicialNum.toFixed(2)} ≈ {formatPrice(inicialVes)}
+                  </p>
+                )}
+                <p className="flex justify-between font-semibold">
+                  <span>Saldo a fiar</span>
+                  <span>{formatPrice(saldoFiado)}</span>
+                </p>
+                {inicialVes > total && (
+                  <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                    El inicial no puede superar el total.
+                  </p>
+                )}
+                {monedaInicial === 'USD' && storeTasa <= 0 && (
+                  <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                    Configurá la tasa Bs./USD para cobrar en dólares.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -870,12 +1051,41 @@ export default function VentaClient({
                 </span>
               </div>
               {ticket.metodo_pago === 'fiado' && (
-                <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
-                  Queda a crédito. Registrá el abono desde{' '}
-                  <Link href={rol === 'owner' ? '/panel/fiados' : '/panel'} className="font-semibold underline">
-                    Fiados
-                  </Link>
-                  .
+                <div className="mt-2 space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+                  <p className="flex justify-between">
+                    <span>Inicial</span>
+                    <span className="font-semibold">
+                      {formatPrice(Number(ticket.fiado_inicial || 0))}
+                    </span>
+                  </p>
+                  <p className="flex justify-between font-bold">
+                    <span>Saldo</span>
+                    <span>
+                      {formatPrice(
+                        Math.max(
+                          0,
+                          Number(ticket.total || 0) -
+                            Number(ticket.fiado_inicial || 0),
+                        ),
+                      )}
+                    </span>
+                  </p>
+                  <p className="flex justify-between">
+                    <span>Vence</span>
+                    <span className="font-semibold">
+                      {formatDateOnly(ticket.fiado_vencimiento)}
+                    </span>
+                  </p>
+                  <p className="pt-1">
+                    Registrá el abono desde{' '}
+                    <Link
+                      href={rol === 'owner' ? '/panel/fiados' : '/panel'}
+                      className="font-semibold underline"
+                    >
+                      Fiados
+                    </Link>
+                    .
+                  </p>
                 </div>
               )}
             </div>
@@ -953,7 +1163,29 @@ export default function VentaClient({
               <span>{formatPrice(Number(ticket.total || 0))}</span>
             </p>
             {ticket.metodo_pago === 'fiado' && (
-              <p className="mt-2 text-xs font-bold">*** VENTA A CRÉDITO ***</p>
+              <div className="mt-2 border-t pt-2 text-xs">
+                <p className="flex justify-between">
+                  <span>Inicial</span>
+                  <span>{formatPrice(Number(ticket.fiado_inicial || 0))}</span>
+                </p>
+                <p className="flex justify-between font-bold">
+                  <span>Saldo</span>
+                  <span>
+                    {formatPrice(
+                      Math.max(
+                        0,
+                        Number(ticket.total || 0) -
+                          Number(ticket.fiado_inicial || 0),
+                      ),
+                    )}
+                  </span>
+                </p>
+                <p className="flex justify-between">
+                  <span>Vence</span>
+                  <span>{formatDateOnly(ticket.fiado_vencimiento)}</span>
+                </p>
+                <p className="mt-1 font-bold">*** VENTA A CRÉDITO ***</p>
+              </div>
             )}
             <p className="mt-6 text-center text-[10px]">¡Gracias por su compra!</p>
           </div>

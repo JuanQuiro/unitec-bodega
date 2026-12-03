@@ -12,8 +12,10 @@ import {
 import {
   formatPrice,
   formatDate,
+  formatDateOnly,
   formatRelativeTime,
   isOrderDelayed,
+  todayInStoreTZ,
 } from '@/utils/format';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button/Button';
@@ -118,6 +120,7 @@ export default function OrdersClient({
   const [reverseSuccess, setReverseSuccess] = useState(false);
   const [reverseResult, setReverseResult] = useState<Order | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const today = todayInStoreTZ();
 
   // Conteo por estado para los badges
   const counts = orders.reduce(
@@ -843,6 +846,19 @@ export default function OrdersClient({
                         <span className="ml-1 text-emerald-700 font-bold">✓ Pagado</span>
                       )}
                     </span>
+
+                    {order.metodo_pago === 'fiado' && order.fiado_vencimiento && (
+                      <span
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-medium',
+                          order.fiado_vencimiento < today
+                            ? 'border-rose-200 bg-rose-50 text-rose-700'
+                            : 'border-amber-200 bg-amber-50 text-amber-800',
+                        )}
+                      >
+                        Vence {formatDateOnly(order.fiado_vencimiento)}
+                      </span>
+                    )}
 
                     {/* Mensajes sin leer del cliente */}
                     {(unreadByOrder[order.id] || 0) > 0 && (

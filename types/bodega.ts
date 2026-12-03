@@ -8,6 +8,7 @@ export interface Store {
   direccion: string | null;
   activa: boolean;
   solo_retiro: boolean;
+  fiado_plazo_dias: number;
   tasa_bcv: number;
   tasa_updated_at: string | null;
   created_at: string;
@@ -97,6 +98,9 @@ export interface Order {
   notas: string | null;
   metodo_pago: string;
   tasa_bcv: number;
+  fiado_plazo_dias?: number | null;
+  fiado_vencimiento?: string | null;
+  fiado_inicial?: number;
   created_at: string;
   updated_at: string;
 }
@@ -181,6 +185,12 @@ export interface Database {
           p_metodo_pago: string;
           p_notas: string | null;
           p_controlar_stock: boolean;
+          p_fiado_plazo_dias: number | null;
+          p_fiado_vencimiento: string | null;
+          p_abono_inicial: number;
+          p_metodo_abono: string | null;
+          p_moneda_abono: 'VES' | 'USD';
+          p_referencia_abono: string | null;
         };
         Returns: Order;
       };
