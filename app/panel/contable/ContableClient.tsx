@@ -195,7 +195,7 @@ export default function ContableClient({
                 <tr className="border-b text-left text-gray-500">
                   <th className="py-2 pr-4">Método</th>
                   <th className="py-2 pr-4 text-right">Movs.</th>
-                  <th className="py-2 pr-4 text-right">Total</th>
+                  <th className="py-2 pr-4 text-right">Total (Bs.)</th>
                   <th className="py-2 text-right">≈ USD</th>
                 </tr>
               </thead>
