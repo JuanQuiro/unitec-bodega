@@ -1032,6 +1032,53 @@ select public.crear_venta_mostrador(
 
 check_eq "fiado viejo sin pago inicial" "$(sql "select count(*) from public.bodega_payments where order_id='$VENTA2_ID'")" "0"
 
+echo "== 23. Modo cliente: PIN de desbloqueo =="
+sql "
+set role authenticated;
+set request.jwt.claim.sub = '$OWNER';
+set request.jwt.claim.role = 'authenticated';
+select public.configurar_pin_mostrador('$STORE_A', '482917');" >/dev/null
+check_eq "PIN se guarda hasheado" "$(sql "select (pin_mostrador_hash <> '482917')::text from public.stores where id='$STORE_A'")" "true"
+check_eq "dueño verifica PIN correcto" "$(sql "
+set role authenticated;
+set request.jwt.claim.sub = '$OWNER';
+set request.jwt.claim.role = 'authenticated';
+select public.verificar_pin_mostrador('$STORE_A', '482917');")" "t"
+check_eq "empleado verifica PIN correcto" "$(sql "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.verificar_pin_mostrador('$STORE_A', '482917');")" "t"
+check_eq "PIN incorrecto devuelve false" "$(sql "
+set role authenticated;
+set request.jwt.claim.sub = '$OWNER';
+set request.jwt.claim.role = 'authenticated';
+select public.verificar_pin_mostrador('$STORE_A', '000000');")" "f"
+check_fail "repartidor no puede verificar PIN" "
+set role authenticated;
+set request.jwt.claim.sub = '$DELIVERY';
+set request.jwt.claim.role = 'authenticated';
+select public.verificar_pin_mostrador('$STORE_A', '482917');"
+check_fail "empleado no configura PIN" "
+set role authenticated;
+set request.jwt.claim.sub = '$EMPLOYEE';
+set request.jwt.claim.role = 'authenticated';
+select public.configurar_pin_mostrador('$STORE_A', '111111');"
+
+for i in 1 2 3 4; do
+  sql "
+  set role authenticated;
+  set request.jwt.claim.sub = '$OWNER';
+  set request.jwt.claim.role = 'authenticated';
+  select public.verificar_pin_mostrador('$STORE_A', '000000');" >/dev/null
+done
+check_fail "PIN se bloquea tras 5 fallos" "
+set role authenticated;
+set request.jwt.claim.sub = '$OWNER';
+set request.jwt.claim.role = 'authenticated';
+select public.verificar_pin_mostrador('$STORE_A', '482917');"
+sql "update public.stores set pin_intentos = 0, pin_bloqueado_hasta = null where id = '$STORE_A';"
+
 echo
 echo "RESULT: $PASS passed, $FAIL failed"
 if [[ $FAIL -gt 0 ]]; then

@@ -65,6 +65,29 @@ const PRIVATE_API_PREFIXES = ['/api/export', '/api/import', '/api/tasa'];
 export const updateSession = async (request: NextRequest) => {
   const { pathname, search } = request.nextUrl;
 
+  // Modo cliente: mientras la tablet está en manos del cliente, el panel
+  // y las APIs privadas quedan bloqueados aunque recargue o cambie de URL.
+  const customerLocked = request.cookies.get('modo_cliente')?.value === '1';
+  const isPanelPath = pathname.startsWith('/panel');
+  const isPrivateApiPath =
+    PRIVATE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) &&
+    !pathname.startsWith('/api/import/plantilla');
+
+  if (customerLocked && (isPanelPath || isPrivateApiPath)) {
+    if (isPrivateApiPath) {
+      return NextResponse.json(
+        { error: 'modo cliente activo: desbloqueá con el PIN del vendedor' },
+        { status: 423 }
+      );
+    }
+
+    const url = request.nextUrl.clone();
+    url.pathname = '/cliente/bloqueado';
+    url.search = '';
+    url.searchParams.set('next', `${pathname}${search}`);
+    return NextResponse.redirect(url);
+  }
+
   try {
     const { supabase, response } = createClient(request);
 

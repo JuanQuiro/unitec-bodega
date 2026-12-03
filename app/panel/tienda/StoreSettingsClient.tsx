@@ -27,6 +27,10 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
   const [copied, setCopied] = useState(false);
   const [updatingTasa, setUpdatingTasa] = useState(false);
   const [tasaFuente, setTasaFuente] = useState<string | null>(null);
+  const [pin, setPin] = useState('');
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pinMessage, setPinMessage] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
 
   const updateTasa = async () => {
     setUpdatingTasa(true);
@@ -71,6 +75,33 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
     navigator.clipboard.writeText(publicUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const savePin = async () => {
+    setPinMessage(null);
+    setPinError(null);
+    if (!/^\d{4,8}$/.test(pin)) {
+      setPinError('El PIN debe tener entre 4 y 8 dígitos.');
+      return;
+    }
+    setPinSaving(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc(
+        'configurar_pin_mostrador',
+        { p_store_id: store.id, p_pin: pin } as never,
+      );
+      if (error) {
+        setPinError(error.message);
+      } else {
+        setPin('');
+        setPinMessage('PIN guardado. Ya podés usar el modo cliente.');
+      }
+    } catch {
+      setPinError('No pudimos guardar el PIN. Revisá la conexión.');
+    } finally {
+      setPinSaving(false);
+    }
   };
 
   return (
@@ -183,6 +214,49 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
               />
             </div>
           </div>
+        </div>
+
+        <div className="rounded-lg border bg-white p-6">
+          <h3 className="mb-1 text-lg font-medium">Modo cliente protegido</h3>
+          <p className="mb-4 text-sm text-gray-500">
+            PIN que te va a pedir la tablet para volver al panel después de un
+            fiado. No lo ve el cliente.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">
+                PIN (4 a 8 dígitos)
+              </label>
+              <Input
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={8}
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+                placeholder="••••••"
+                className="h-10 w-40 text-center tracking-[0.35em]"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={savePin}
+              disabled={pinSaving || pin.length < 4}
+            >
+              {pinSaving ? 'Guardando...' : 'Guardar PIN'}
+            </Button>
+          </div>
+          {pinMessage && (
+            <p className="mt-2 text-xs font-medium text-emerald-700">{pinMessage}</p>
+          )}
+          {pinError && (
+            <p className="mt-2 text-xs font-medium text-rose-600">{pinError}</p>
+          )}
+          <p className="mt-3 text-xs text-gray-500">
+            Si ya tenías un PIN, al guardar se reemplaza. Tras 5 intentos
+            fallidos se bloquea por 2 minutos.
+          </p>
         </div>
 
         <div className="rounded-lg border bg-white p-6">

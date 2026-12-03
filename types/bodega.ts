@@ -171,6 +171,14 @@ export interface Database {
         };
         Returns: Order;
       };
+      configurar_pin_mostrador: {
+        Args: { p_store_id: string; p_pin: string };
+        Returns: void;
+      };
+      verificar_pin_mostrador: {
+        Args: { p_store_id: string; p_pin: string };
+        Returns: boolean;
+      };
       crear_venta_mostrador: {
         Args: {
           p_store_id: string;
