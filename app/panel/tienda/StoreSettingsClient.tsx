@@ -255,7 +255,9 @@ export default function StoreSettingsClient({ store }: StoreSettingsClientProps)
           )}
           <p className="mt-3 text-xs text-gray-500">
             Si ya tenías un PIN, al guardar se reemplaza. Tras 5 intentos
-            fallidos se bloquea por 2 minutos.
+            fallidos se bloquea por 2 minutos. En la tablet activá “Fijar
+            pantalla” (Android) o “Acceso guiado” (iPad) para que el cliente no
+            pueda salir del navegador.
           </p>
         </div>
 

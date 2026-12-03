@@ -12,7 +12,7 @@ export async function POST() {
   }
 
   const mine = await getMyStore(user.id);
-  if (!mine) {
+  if (!mine || mine.role === 'repartidor') {
     return NextResponse.json({ error: 'tienda no encontrada' }, { status: 400 });
   }
 

@@ -124,13 +124,3 @@ comment on function public.configurar_pin_mostrador(uuid, text)
   is 'Guarda el PIN de modo cliente con bcrypt; solo el dueño.';
 comment on function public.verificar_pin_mostrador(uuid, text)
   is 'Valida el PIN de modo cliente y bloquea 2 minutos tras 5 fallos.';
-
--- --------------------------------------------
--- PIN temporal para la cuenta Ember (cambiar en Mi Tienda)
--- --------------------------------------------
-update public.stores
-   set pin_mostrador_hash = crypt('482917', gen_salt('bf')),
-       pin_intentos = 0,
-       pin_bloqueado_hasta = null
- where slug = 'ember'
-   and pin_mostrador_hash is null;

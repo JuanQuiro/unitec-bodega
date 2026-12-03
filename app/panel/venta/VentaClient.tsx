@@ -396,9 +396,11 @@ export default function VentaClient({
     setCustomNombre('');
     setCustomPrecio('');
     setMobileCartOpen(false);
-    if (mode === 'contado') setFiadoOpen(false);
+    if (mode === 'contado') {
+      setFiadoOpen(false);
+      router.refresh();
+    }
     setSubmitting(false);
-    router.refresh();
   };
 
   const ticketMessage = (order: Order) => {
