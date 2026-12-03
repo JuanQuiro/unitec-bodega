@@ -100,7 +100,6 @@ export default function VentaClient({
   const [clienteNombre, setClienteNombre] = useState('');
   const [clienteTelefono, setClienteTelefono] = useState('');
   const [metodoPago, setMetodoPago] = useState<string>('efectivo');
-  const [notas, setNotas] = useState('');
   const [controlarStock, setControlarStock] = useState(true);
 
   const [fiadoPlazo, setFiadoPlazo] = useState<string>(
@@ -116,11 +115,11 @@ export default function VentaClient({
   const [customError, setCustomError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [fiadoOpen, setFiadoOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ticket, setTicket] = useState<Order | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
-  const esFiado = metodoPago === 'fiado';
   const total = lines.reduce((s, l) => s + l.precio * l.cantidad, 0);
   const itemCount = lines.reduce((s, l) => s + l.cantidad, 0);
   const totalUsd = moneyUsd(total, storeTasa);
@@ -249,7 +248,6 @@ export default function VentaClient({
     setLines([]);
     setClienteNombre('');
     setClienteTelefono('');
-    setNotas('');
     setError(null);
     setCustomError(null);
     setMetodoPago('efectivo');
@@ -259,12 +257,12 @@ export default function VentaClient({
     setFiadoVencimiento('');
     setFiadoPlazo(String(storeFiadoPlazo || 7));
     setTicket(null);
+    setFiadoOpen(false);
     setMobileCartOpen(false);
     requestAnimationFrame(() => searchRef.current?.focus());
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitSale = async (mode: 'contado' | 'fiado') => {
     if (submitting) return;
     setError(null);
 
@@ -273,7 +271,7 @@ export default function VentaClient({
       return;
     }
 
-    if (esFiado) {
+    if (mode === 'fiado') {
       if (clienteNombre.trim().length < 2) {
         setError('Para fiar, escribí el nombre del cliente.');
         return;
@@ -300,6 +298,7 @@ export default function VentaClient({
 
     setSubmitting(true);
     const supabase = createClient();
+    const metodo = mode === 'fiado' ? 'fiado' : metodoPago;
 
     const pItems = lines.map((l) =>
       l.productId
@@ -312,17 +311,20 @@ export default function VentaClient({
       {
         p_store_id: storeId,
         p_items: pItems,
-        p_cliente_nombre: clienteNombre,
-        p_cliente_telefono: clienteTelefono,
-        p_metodo_pago: metodoPago,
-        p_notas: notas || null,
+        p_cliente_nombre: mode === 'fiado' ? clienteNombre : '',
+        p_cliente_telefono: mode === 'fiado' ? clienteTelefono : '',
+        p_metodo_pago: metodo,
+        p_notas: null,
         p_controlar_stock: controlarStock,
         p_fiado_plazo_dias:
-          esFiado && fiadoPlazo !== 'custom' ? Number(fiadoPlazo) : null,
+          mode === 'fiado' && fiadoPlazo !== 'custom'
+            ? Number(fiadoPlazo)
+            : null,
         p_fiado_vencimiento:
-          esFiado && fiadoPlazo === 'custom' ? fiadoVencimiento : null,
-        p_abono_inicial: esFiado ? inicialNum : 0,
-        p_metodo_abono: esFiado && inicialNum > 0 ? metodoInicial : null,
+          mode === 'fiado' && fiadoPlazo === 'custom' ? fiadoVencimiento : null,
+        p_abono_inicial: mode === 'fiado' ? inicialNum : 0,
+        p_metodo_abono:
+          mode === 'fiado' && inicialNum > 0 ? metodoInicial : null,
         p_moneda_abono: monedaInicial,
         p_referencia_abono: null,
       } as never,
@@ -354,7 +356,10 @@ export default function VentaClient({
           qtyByProduct.has(p.id)
             ? {
                 ...p,
-                stock: Math.max(0, Number(p.stock || 0) - (qtyByProduct.get(p.id) || 0)),
+                stock: Math.max(
+                  0,
+                  Number(p.stock || 0) - (qtyByProduct.get(p.id) || 0),
+                ),
               }
             : p,
         ),
@@ -365,7 +370,6 @@ export default function VentaClient({
     setLines([]);
     setClienteNombre('');
     setClienteTelefono('');
-    setNotas('');
     setMetodoPago('efectivo');
     setAbonoInicial('');
     setMonedaInicial('VES');
@@ -375,6 +379,7 @@ export default function VentaClient({
     setCustomNombre('');
     setCustomPrecio('');
     setMobileCartOpen(false);
+    setFiadoOpen(false);
     setSubmitting(false);
     router.refresh();
   };
@@ -407,7 +412,7 @@ export default function VentaClient({
   };
 
   const renderCheckout = (mobile = false) => (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h3 className="flex items-center gap-2 text-base font-bold text-gray-900">
           <ShoppingBag className="h-4 w-4 text-green-700" />
@@ -428,10 +433,10 @@ export default function VentaClient({
       {lines.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 py-8 text-center text-sm text-gray-500">
           <Package className="mx-auto mb-2 h-7 w-7 text-gray-400" />
-          Tocá un producto para agregarlo.
+          Tocá lo que te pidieron.
         </div>
       ) : (
-        <div className="max-h-[42vh] space-y-2 overflow-y-auto pr-1">
+        <div className="max-h-[38vh] space-y-2 overflow-y-auto pr-1">
           {lines.map((line) => (
             <div
               key={line.key}
@@ -480,17 +485,17 @@ export default function VentaClient({
         </div>
       )}
 
-      <div className="rounded-lg border border-dashed border-gray-300 p-3">
-        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+      <details className="rounded-lg border border-dashed border-gray-300 p-3">
+        <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-gray-700">
           <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-          Venta libre (producto no cargado)
-        </p>
-        <div className="flex flex-wrap items-end gap-2">
+          Venta libre (algo que no está cargado)
+        </summary>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
           <div className="min-w-[140px] flex-1">
             <Input
               value={customNombre}
               onChange={(e) => setCustomNombre(e.target.value)}
-              placeholder="Ej: Combo hamburguesa"
+              placeholder="Ej: Dona"
               className="h-9 text-xs"
             />
           </div>
@@ -518,180 +523,7 @@ export default function VentaClient({
         {customError && (
           <p className="mt-1 text-[11px] text-rose-600">{customError}</p>
         )}
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-gray-600">
-            Cliente {esFiado ? '(obligatorio)' : '(opcional)'}
-          </label>
-          <Input
-            value={clienteNombre}
-            onChange={(e) => setClienteNombre(e.target.value)}
-            placeholder={esFiado ? 'Nombre del cliente' : 'Cliente mostrador'}
-            className="h-9 text-sm"
-            required={esFiado}
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-gray-600">
-            Teléfono {esFiado ? '(obligatorio)' : '(opcional)'}
-          </label>
-          <Input
-            value={clienteTelefono}
-            onChange={(e) => setClienteTelefono(e.target.value)}
-            placeholder="0412-1234567"
-            inputMode="tel"
-            className="h-9 text-sm"
-            required={esFiado}
-          />
-        </div>
-      </div>
-
-      <div>
-        <label className="mb-1 block text-xs font-medium text-gray-600">
-          Método de pago
-        </label>
-        <select
-          value={metodoPago}
-          onChange={(e) => setMetodoPago(e.target.value)}
-          className="h-10 w-full rounded-md border border-gray-200 bg-white px-3 text-sm"
-        >
-          {PAYMENT_OPTIONS.map((m) => (
-            <option key={m} value={m}>
-              {metodoLabel(m)}
-            </option>
-          ))}
-          <option value="fiado">Fiado (queda a crédito)</option>
-        </select>
-        {esFiado && (
-          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            <p className="font-semibold">Venta a crédito</p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-amber-800">
-                  Plazo
-                </label>
-                <select
-                  value={fiadoPlazo}
-                  onChange={(e) => {
-                    setFiadoPlazo(e.target.value);
-                    if (e.target.value !== 'custom') setFiadoVencimiento('');
-                  }}
-                  className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
-                >
-                  {plazoOptions.map((dias) => (
-                    <option key={dias} value={dias}>
-                      {dias} días
-                    </option>
-                  ))}
-                  <option value="custom">Fecha personalizada</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-amber-800">
-                  Vence
-                </label>
-                {fiadoPlazo === 'custom' ? (
-                  <input
-                    type="date"
-                    min={today}
-                    value={fiadoVencimiento || vencimiento}
-                    onChange={(e) => setFiadoVencimiento(e.target.value)}
-                    className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
-                  />
-                ) : (
-                  <p className="flex h-9 items-center font-semibold text-amber-900">
-                    {formatDateOnly(vencimiento)}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-amber-800">
-                  Inicial
-                </label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={abonoInicial}
-                  onChange={(e) => setAbonoInicial(e.target.value)}
-                  placeholder="0.00"
-                  className="h-9 border-amber-200 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-amber-800">
-                  Moneda
-                </label>
-                <select
-                  value={monedaInicial}
-                  onChange={(e) => setMonedaInicial(e.target.value as 'VES' | 'USD')}
-                  className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
-                >
-                  <option value="VES">Bs.</option>
-                  <option value="USD">USD ($)</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-amber-800">
-                  Método
-                </label>
-                <select
-                  value={metodoInicial}
-                  onChange={(e) => setMetodoInicial(e.target.value)}
-                  className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
-                >
-                  {PAYMENT_OPTIONS.map((m) => (
-                    <option key={m} value={m}>
-                      {metodoLabel(m)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {inicialNum > 0 && (
-              <div className="mt-2 rounded-md border border-amber-200 bg-white/70 p-2">
-                {monedaInicial === 'USD' && (
-                  <p className="text-[11px] text-amber-800">
-                    Inicial: ${inicialNum.toFixed(2)} ≈ {formatPrice(inicialVes)}
-                  </p>
-                )}
-                <p className="flex justify-between font-semibold">
-                  <span>Saldo a fiar</span>
-                  <span>{formatPrice(saldoFiado)}</span>
-                </p>
-                {inicialVes > total && (
-                  <p className="mt-1 text-[11px] font-semibold text-rose-600">
-                    El inicial no puede superar el total.
-                  </p>
-                )}
-                {monedaInicial === 'USD' && storeTasa <= 0 && (
-                  <p className="mt-1 text-[11px] font-semibold text-rose-600">
-                    Configurá la tasa Bs./USD para cobrar en dólares.
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div>
-        <label className="mb-1 block text-xs font-medium text-gray-600">
-          Nota (opcional)
-        </label>
-        <Input
-          value={notas}
-          onChange={(e) => setNotas(e.target.value)}
-          placeholder="Ej: sin cebolla, para llevar..."
-          className="h-9 text-sm"
-        />
-      </div>
+      </details>
 
       <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-gray-50 p-2.5 text-xs text-gray-700">
         <input
@@ -703,8 +535,7 @@ export default function VentaClient({
         <span>
           <strong className="text-gray-900">Controlar stock</strong>
           <br />
-          Descuenta las unidades vendidas. Desmarcalo si vendés algo que no
-          tenés cargado en inventario.
+          Descuenta las unidades vendidas.
         </span>
       </label>
 
@@ -729,22 +560,52 @@ export default function VentaClient({
         </div>
       </div>
 
-      <Button
-        type="submit"
-        size="lg"
-        disabled={submitting || lines.length === 0}
-        className={cn(
-          'w-full',
-          esFiado ? 'bg-amber-600 hover:bg-amber-700' : 'bg-green-700 hover:bg-green-800',
-        )}
-      >
-        {submitting
-          ? 'Registrando...'
-          : esFiado
-            ? `Fiar ${formatPrice(total)}`
-            : `Cobrar ${formatPrice(total)}`}
-      </Button>
-    </form>
+      <div className="flex items-center gap-2">
+        <label className="shrink-0 text-[11px] font-medium text-gray-600">
+          Cobrar con
+        </label>
+        <select
+          value={metodoPago}
+          onChange={(e) => setMetodoPago(e.target.value)}
+          className="h-8 min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 text-xs"
+        >
+          {PAYMENT_OPTIONS.map((m) => (
+            <option key={m} value={m}>
+              {metodoLabel(m)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="space-y-2">
+        <Button
+          type="button"
+          size="lg"
+          disabled={submitting || lines.length === 0}
+          onClick={() => void submitSale('contado')}
+          className="w-full bg-green-700 text-base hover:bg-green-800"
+        >
+          {submitting ? 'Registrando...' : `Cobrar ${formatPrice(total)}`}
+        </Button>
+        <Button
+          type="button"
+          size="lg"
+          disabled={submitting || lines.length === 0}
+          onClick={() => {
+            setError(null);
+            setMobileCartOpen(false);
+            setFiadoOpen(true);
+          }}
+          className="w-full bg-amber-600 text-base hover:bg-amber-700"
+        >
+          Fiar {formatPrice(total)}
+        </Button>
+        <p className="text-center text-[10px] leading-snug text-gray-500">
+          Cobrar registra la venta al instante. Fiar abre la pantalla para que
+          el cliente complete nombre, teléfono y plazo.
+        </p>
+      </div>
+    </div>
   );
 
   return (
@@ -1002,6 +863,212 @@ export default function VentaClient({
         <div className="fixed inset-0 z-50 flex items-end bg-black/40 p-3 lg:hidden">
           <div className="max-h-[92vh] w-full overflow-y-auto rounded-2xl bg-white p-4 shadow-xl">
             {renderCheckout(true)}
+          </div>
+        </div>
+      )}
+
+      {/* Pantalla de fiado para el cliente */}
+      {fiadoOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3">
+          <div className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-amber-700">
+                  Fiado
+                </p>
+                <h3 className="text-2xl font-bold text-gray-900">
+                  {formatPrice(total)}
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Pasale la tablet al cliente para completar sus datos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setFiadoOpen(false);
+                  setError(null);
+                }}
+                className="rounded-md p-1 text-gray-500 hover:bg-gray-100"
+                aria-label="Cerrar fiado"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-3">
+              <div>
+                <label className="mb-1 block text-sm font-semibold text-gray-800">
+                  ¿Cómo te llamás?
+                </label>
+                <Input
+                  value={clienteNombre}
+                  onChange={(e) => setClienteNombre(e.target.value)}
+                  placeholder="Nombre y apellido"
+                  className="h-11 text-base"
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-semibold text-gray-800">
+                  Teléfono / WhatsApp
+                </label>
+                <Input
+                  value={clienteTelefono}
+                  onChange={(e) => setClienteTelefono(e.target.value)}
+                  placeholder="0412-1234567"
+                  inputMode="tel"
+                  className="h-11 text-base"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-semibold text-gray-800">
+                  ¿Cuándo vas a pagar?
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {plazoOptions.map((dias) => (
+                    <button
+                      key={dias}
+                      type="button"
+                      onClick={() => {
+                        setFiadoPlazo(String(dias));
+                        setFiadoVencimiento('');
+                      }}
+                      className={cn(
+                        'rounded-lg border px-2 py-2 text-sm font-semibold',
+                        fiadoPlazo === String(dias)
+                          ? 'border-amber-500 bg-amber-50 text-amber-900'
+                          : 'border-gray-200 bg-white text-gray-700',
+                      )}
+                    >
+                      {dias} días
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setFiadoPlazo('custom')}
+                    className={cn(
+                      'rounded-lg border px-2 py-2 text-sm font-semibold',
+                      fiadoPlazo === 'custom'
+                        ? 'border-amber-500 bg-amber-50 text-amber-900'
+                        : 'border-gray-200 bg-white text-gray-700',
+                    )}
+                  >
+                    Otra fecha
+                  </button>
+                </div>
+                {fiadoPlazo === 'custom' ? (
+                  <input
+                    type="date"
+                    min={today}
+                    value={fiadoVencimiento || vencimiento}
+                    onChange={(e) => setFiadoVencimiento(e.target.value)}
+                    className="mt-2 h-11 w-full rounded-md border border-gray-200 bg-white px-3 text-sm"
+                  />
+                ) : (
+                  <p className="mt-2 text-xs text-gray-500">
+                    Vence el{' '}
+                    <strong className="text-gray-800">
+                      {formatDateOnly(vencimiento)}
+                    </strong>
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <p className="text-sm font-semibold text-amber-900">
+                  ¿Querés dejar un inicial? (opcional)
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={abonoInicial}
+                    onChange={(e) => setAbonoInicial(e.target.value)}
+                    placeholder="0.00"
+                    className="h-10 border-amber-200 bg-white text-sm"
+                  />
+                  <select
+                    value={monedaInicial}
+                    onChange={(e) =>
+                      setMonedaInicial(e.target.value as 'VES' | 'USD')
+                    }
+                    className="h-10 rounded-md border border-amber-200 bg-white px-2 text-sm"
+                  >
+                    <option value="VES">Bolívares</option>
+                    <option value="USD">Dólares</option>
+                  </select>
+                </div>
+                {inicialNum > 0 && (
+                  <div className="mt-2">
+                    <label className="mb-1 block text-[11px] font-medium text-amber-800">
+                      ¿Con qué pagás el inicial?
+                    </label>
+                    <select
+                      value={metodoInicial}
+                      onChange={(e) => setMetodoInicial(e.target.value)}
+                      className="h-9 w-full rounded-md border border-amber-200 bg-white px-2 text-xs"
+                    >
+                      {PAYMENT_OPTIONS.map((m) => (
+                        <option key={m} value={m}>
+                          {metodoLabel(m)}
+                        </option>
+                      ))}
+                    </select>
+                    {monedaInicial === 'USD' && (
+                      <p className="mt-1 text-[11px] text-amber-800">
+                        ${inicialNum.toFixed(2)} ≈ {formatPrice(inicialVes)}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl bg-gray-900 px-3 py-2.5 text-white">
+                <span className="text-sm">Saldo a fiar</span>
+                <span className="text-xl font-bold">{formatPrice(saldoFiado)}</span>
+              </div>
+
+              {inicialVes > total && (
+                <p className="text-xs font-semibold text-rose-600">
+                  El inicial no puede superar el total.
+                </p>
+              )}
+              {monedaInicial === 'USD' && storeTasa <= 0 && inicialNum > 0 && (
+                <p className="text-xs font-semibold text-rose-600">
+                  Configurá la tasa Bs./USD para cobrar en dólares.
+                </p>
+              )}
+
+              {error && (
+                <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <Button
+                type="button"
+                size="lg"
+                disabled={submitting || lines.length === 0}
+                onClick={() => void submitSale('fiado')}
+                className="w-full bg-amber-600 text-base hover:bg-amber-700"
+              >
+                {submitting ? 'Registrando...' : 'Confirmar fiado'}
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFiadoOpen(false);
+                  setError(null);
+                }}
+                className="w-full text-center text-xs font-medium text-gray-500 hover:text-gray-700"
+              >
+                Cancelar
+              </button>
+            </div>
           </div>
         </div>
       )}
